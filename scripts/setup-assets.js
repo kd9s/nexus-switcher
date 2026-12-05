@@ -6,16 +6,32 @@ const root = path.join(__dirname, '..');
 const faSrc = path.join(root, 'node_modules', '@fortawesome', 'fontawesome-free');
 const faDest = path.join(root, 'assets', 'fontawesome');
 
+function copyDirSafe(src, dest) {
+  if (!fs.existsSync(src)) return;
+  fs.mkdirSync(dest, { recursive: true });
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, entry.name);
+    const d = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      copyDirSafe(s, d);
+    } else if (entry.isFile()) {
+      fs.writeFileSync(d, fs.readFileSync(s));
+    }
+  }
+}
+
 function copyFontAwesome() {
+  if (fs.existsSync(path.join(faDest, 'css', 'all.min.css'))) {
+    console.log('[setup-assets] Font Awesome already present in assets/fontawesome');
+    return;
+  }
   if (!fs.existsSync(faSrc)) {
     console.warn('[setup-assets] @fortawesome/fontawesome-free not installed — run npm install');
     return;
   }
-  fs.mkdirSync(path.join(root, 'assets'), { recursive: true });
-  if (fs.existsSync(faDest)) {
-    try { fs.rmSync(faDest, { recursive: true, force: true }); } catch (e) {}
+  for (const sub of ['css', 'webfonts']) {
+    copyDirSafe(path.join(faSrc, sub), path.join(faDest, sub));
   }
-  fs.cpSync(faSrc, faDest, { recursive: true });
   console.log('[setup-assets] Font Awesome copied to assets/fontawesome');
 }
 

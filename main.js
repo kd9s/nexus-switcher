@@ -13,6 +13,31 @@ let tray = null;
 let isQuitting = false;
 let trayLang = 'ar';
 
+// Only one instance: two copies would race on the same session/backup files.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
+// Without this the "hide to tray" close handler blocks app.quit() from the
+// installer / Windows shutdown, which can hang or force-kill the app.
+app.on('before-quit', () => { isQuitting = true; });
+
+process.on('uncaughtException', (err) => {
+  console.error('[main] uncaughtException:', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[main] unhandledRejection:', reason);
+});
+
 const TRAY_LABELS = {
   ar: { open: 'فتح Nexus Switcher', quit: 'إغلاق البرنامج' },
   en: { open: 'Open Nexus Switcher', quit: 'Quit' }
@@ -112,6 +137,36 @@ const PLATFORM_INFO = {
         killDelayMs: 2000,
         launchDelayMs: 800,
         sessionRoots: [{ slot: 'Main', path: path.join(ROAMING_APPDATA, 'Battle.net') }]
+    },
+    discord: {
+        process: 'Discord.exe',
+        kill: ['Discord.exe'],
+        killDelayMs: 2000,
+        launchDelayMs: 800,
+        sessionRoots: [
+            { slot: 'Local Storage', path: path.join(ROAMING_APPDATA, 'discord', 'Local Storage') },
+            { slot: 'Session Storage', path: path.join(ROAMING_APPDATA, 'discord', 'Session Storage') },
+            { slot: 'Network', path: path.join(ROAMING_APPDATA, 'discord', 'Network') },
+            { slot: 'Local State', path: path.join(ROAMING_APPDATA, 'discord', 'Local State') },
+            { slot: 'sentry', path: path.join(ROAMING_APPDATA, 'discord', 'sentry') },
+            { slot: 'Preferences', path: path.join(ROAMING_APPDATA, 'discord', 'Preferences') },
+            { slot: 'settings.json', path: path.join(ROAMING_APPDATA, 'discord', 'settings.json') }
+        ]
+    },
+    discord_canary: {
+        process: 'DiscordCanary.exe',
+        kill: ['DiscordCanary.exe'],
+        killDelayMs: 2000,
+        launchDelayMs: 800,
+        sessionRoots: [
+            { slot: 'Local Storage', path: path.join(ROAMING_APPDATA, 'discordcanary', 'Local Storage') },
+            { slot: 'Session Storage', path: path.join(ROAMING_APPDATA, 'discordcanary', 'Session Storage') },
+            { slot: 'Network', path: path.join(ROAMING_APPDATA, 'discordcanary', 'Network') },
+            { slot: 'Local State', path: path.join(ROAMING_APPDATA, 'discordcanary', 'Local State') },
+            { slot: 'sentry', path: path.join(ROAMING_APPDATA, 'discordcanary', 'sentry') },
+            { slot: 'Preferences', path: path.join(ROAMING_APPDATA, 'discordcanary', 'Preferences') },
+            { slot: 'settings.json', path: path.join(ROAMING_APPDATA, 'discordcanary', 'settings.json') }
+        ]
     }
 };
 
@@ -153,6 +208,32 @@ function findEpicLauncherExe() {
     return null;
 }
 
+function launchDiscordVariant(folderName, exeName) {
+    const baseDir = path.join(LOCAL_APPDATA, folderName);
+    const env = { ...process.env, DISCORD_DISALLOW_POPUPS: '1' };
+    const updateExe = path.join(baseDir, 'Update.exe');
+    if (fs.existsSync(updateExe)) {
+        exec(`start "" "${updateExe}" --processStart ${exeName} --process-start-args "--disallow-popups"`, { env });
+        return true;
+    }
+    if (fs.existsSync(baseDir)) {
+        try {
+            const appDirs = fs.readdirSync(baseDir)
+                .filter(d => d.startsWith('app-'))
+                .sort()
+                .reverse();
+            for (const dir of appDirs) {
+                const candidate = path.join(baseDir, dir, exeName);
+                if (fs.existsSync(candidate)) {
+                    exec(`start "" "${candidate}" --disallow-popups`, { env });
+                    return true;
+                }
+            }
+        } catch (e) {}
+    }
+    return false;
+}
+
 function launchPlatformAppMain(platform) {
     if (platform === 'epic') {
         const exe = findEpicLauncherExe();
@@ -187,6 +268,16 @@ function launchPlatformAppMain(platform) {
     }
     if (platform === 'battlenet') {
         exec('start battlenet://');
+        return;
+    }
+    if (platform === 'discord') {
+        if (!launchDiscordVariant('Discord', 'Discord.exe')) {
+            exec('start discord://');
+        }
+        return;
+    }
+    if (platform === 'discord_canary') {
+        launchDiscordVariant('DiscordCanary', 'DiscordCanary.exe');
     }
 }
 
@@ -200,23 +291,59 @@ function sendSessionProgress(platform, message) {
 
 async function removePathSafe(targetPath) {
     if (!fs.existsSync(targetPath)) return;
-    await fsp.rm(targetPath, { recursive: true, force: true });
+    try {
+        await fsp.rm(targetPath, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+    } catch (e) {
+        try {
+            const stat = await fsp.stat(targetPath);
+            if (stat.isDirectory()) {
+                const entries = await fsp.readdir(targetPath, { withFileTypes: true });
+                for (const entry of entries) {
+                    await removePathSafe(path.join(targetPath, entry.name));
+                }
+                await fsp.rmdir(targetPath).catch(() => {});
+            } else {
+                await fsp.unlink(targetPath).catch(() => {});
+            }
+        } catch (_) {}
+    }
+}
+
+async function readFileWithRetry(filePath, retries = 3) {
+    for (let i = 0; i < retries; i++) {
+        try {
+            return await fsp.readFile(filePath);
+        } catch (e) {
+            if (i === retries - 1) throw e;
+            await new Promise(r => setTimeout(r, 200));
+        }
+    }
 }
 
 async function copyTreeManual(src, dest) {
+    const baseName = path.basename(src);
+    if (baseName === 'LOCK' || baseName === 'lockfile') return;
     const stat = await fsp.stat(src);
     if (stat.isFile()) {
         await fsp.mkdir(path.dirname(dest), { recursive: true });
-        await fsp.writeFile(dest, await fsp.readFile(src));
+        await fsp.writeFile(dest, await readFileWithRetry(src));
         return;
     }
     await fsp.mkdir(dest, { recursive: true });
     const entries = await fsp.readdir(src, { withFileTypes: true });
     for (const entry of entries) {
+        if (entry.name === 'LOCK' || entry.name === 'lockfile') continue;
         const from = path.join(src, entry.name);
         const to = path.join(dest, entry.name);
-        if (entry.isDirectory()) await copyTreeManual(from, to);
-        else if (entry.isFile()) await fsp.writeFile(to, await fsp.readFile(from));
+        try {
+            if (entry.isDirectory()) await copyTreeManual(from, to);
+            else if (entry.isFile()) await fsp.writeFile(to, await readFileWithRetry(from));
+        } catch (e) {
+            if (e && (e.code === 'EBUSY' || e.code === 'EPERM') && /Cookies|journal|-wal$/i.test(entry.name)) {
+                continue;
+            }
+            console.error('[copyTreeManual] skipped:', from, e.message);
+        }
     }
 }
 
@@ -449,6 +576,195 @@ async function saveEpicSessionTcNo(targetDir, platform) {
     return saved;
 }
 
+function isDiscordPlatform(platform) {
+    return platform === 'discord' || platform === 'discord_canary';
+}
+
+function getDiscordLiveDataDir(platform) {
+    return path.join(ROAMING_APPDATA, platform === 'discord_canary' ? 'discordcanary' : 'discord');
+}
+
+function readDiscordIdentity(baseDir, ignoreMeta = false) {
+    if (!fs.existsSync(baseDir)) return null;
+    let metaId = null;
+    let metaUsername = null;
+    if (!ignoreMeta) {
+        try {
+            const metaPath = path.join(baseDir, 'discord-meta.json');
+            if (fs.existsSync(metaPath)) {
+                const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+                if (meta && meta.pendingLogin) return { pendingLogin: true };
+                if (meta && meta.id) {
+                    metaId = String(meta.id);
+                    metaUsername = meta.username || null;
+                }
+            }
+        } catch (e) {}
+    }
+
+    let id = null;
+    let username = null;
+    let hasToken = false;
+
+    try {
+        const sentryPath = path.join(baseDir, 'sentry', 'scope_v3.json');
+        if (fs.existsSync(sentryPath)) {
+            const s = JSON.parse(fs.readFileSync(sentryPath, 'utf-8'));
+            const u = s && s.scope && s.scope.user;
+            if (u && u.id) {
+                id = String(u.id);
+                username = u.username || null;
+            }
+        }
+    } catch (e) {}
+
+    try {
+        const ldbDir = path.join(baseDir, 'Local Storage', 'leveldb');
+        if (fs.existsSync(ldbDir)) {
+            const files = fs.readdirSync(ldbDir)
+                .filter(f => f.endsWith('.ldb') || f.endsWith('.log'))
+                .sort()
+                .reverse();
+            for (const f of files) {
+                try {
+                    const content = fs.readFileSync(path.join(ldbDir, f), 'latin1');
+                    const tokMatch = content.match(/dQw4w9WgXcQ:[A-Za-z0-9+/=]{20,}/);
+                    if (tokMatch) {
+                        hasToken = true;
+                        if (!id) {
+                            const after = content.slice(tokMatch.index + tokMatch[0].length, tokMatch.index + tokMatch[0].length + 220);
+                            const idMatch = after.match(/\{\"(\d{15,22})\"/);
+                            if (idMatch) id = idMatch[1];
+                        }
+                    }
+                    if (!username && id) {
+                        const userRe = new RegExp(id + '[\\s\\S]{0,140}?name[\\s\\S]{0,10}?\"([a-zA-Z0-9_.]{2,32})\"');
+                        const um = content.match(userRe);
+                        if (um) username = um[1];
+                    }
+                } catch (e) {}
+            }
+        }
+    } catch (e) {}
+
+    if (!id && metaId) id = metaId;
+    if (!username && metaUsername) username = metaUsername;
+
+    if (!id && !hasToken) return null;
+    return { id, username, hasToken };
+}
+
+function findDiscordSlotByUserId(platform, userId, excludeSlot = null) {
+    if (!userId) return null;
+    const platDir = path.join(SESSIONS_DIR, platform);
+    if (!fs.existsSync(platDir)) return null;
+    for (const name of fs.readdirSync(platDir)) {
+        if (excludeSlot && name === excludeSlot) continue;
+        const slotDir = path.join(platDir, name);
+        try { if (!fs.statSync(slotDir).isDirectory()) continue; } catch (e) { continue; }
+        const ident = readDiscordIdentity(slotDir);
+        if (ident && ident.id && String(ident.id) === String(userId)) {
+            return name;
+        }
+    }
+    return null;
+}
+
+function getOtherDiscordUserIds(platform, excludeSlot = null) {
+    const ids = new Set();
+    const platDir = path.join(SESSIONS_DIR, platform);
+    if (!fs.existsSync(platDir)) return ids;
+    for (const name of fs.readdirSync(platDir)) {
+        if (excludeSlot && name === excludeSlot) continue;
+        const slotDir = path.join(platDir, name);
+        try { if (!fs.statSync(slotDir).isDirectory()) continue; } catch (e) { continue; }
+        const ident = readDiscordIdentity(slotDir);
+        if (ident && ident.id) ids.add(String(ident.id));
+    }
+    return ids;
+}
+
+async function clearDiscordLiveSession(platform) {
+    const info = PLATFORM_INFO[platform];
+    if (!info) return 0;
+    let cleared = 0;
+    // Keep Local State (os_crypt master key) and settings.json (window bounds / Vencord config)
+    // intact so all slots share the same DPAPI encryption key and Discord never seeds a fresh
+    // domain migration or resets window layout.
+    const preserveSlots = new Set(['Local State', 'settings.json']);
+    for (const root of getSessionRoots(info)) {
+        if (preserveSlots.has(root.slot)) continue;
+        try {
+            if (fs.existsSync(root.path)) {
+                await removePathSafe(root.path);
+                cleared++;
+            }
+        } catch (e) {
+            console.error(`[${platform}] clear root failed ${root.slot}:`, e.message);
+        }
+    }
+    const liveDir = getDiscordLiveDataDir(platform);
+    const extraPaths = [
+        'lockfile',
+        'userDataCache.json',
+        'IndexedDB',
+        'WebStorage',
+        'SharedStorage',
+        'SharedStorage-wal',
+        'DIPS',
+        'DIPS-wal',
+        'Service Worker'
+    ];
+    for (const rel of extraPaths) {
+        try {
+            await removePathSafe(path.join(liveDir, rel));
+        } catch (e) {}
+    }
+    return cleared;
+}
+
+const _discordLoginWatchers = {};
+
+function stopDiscordLoginWatcher(platform) {
+    if (_discordLoginWatchers[platform]) {
+        clearInterval(_discordLoginWatchers[platform]);
+        delete _discordLoginWatchers[platform];
+    }
+}
+
+function watchDiscordLoginForSlot(platform, accountName, excludedUserIds = new Set()) {
+    stopDiscordLoginWatcher(platform);
+    const startTime = Date.now();
+    const maxDurationMs = 5 * 60 * 1000;
+    const liveDir = getDiscordLiveDataDir(platform);
+
+    _discordLoginWatchers[platform] = setInterval(async () => {
+        if (Date.now() - startTime > maxDurationMs) {
+            stopDiscordLoginWatcher(platform);
+            return;
+        }
+        try {
+            const state = readPlatformActiveState();
+            if (state[platform] && state[platform] !== accountName) {
+                stopDiscordLoginWatcher(platform);
+                return;
+            }
+            const ident = readDiscordIdentity(liveDir, true);
+            // Wait until both the user ID AND the encrypted auth token (dQw4w9WgXcQ:...)
+            // have been flushed to Local Storage\leveldb on disk!
+            if (!ident || !ident.id || !ident.hasToken || excludedUserIds.has(String(ident.id))) return;
+
+            stopDiscordLoginWatcher(platform);
+
+            await new Promise(r => setTimeout(r, 1200));
+            const slotDir = sessionSlotDir(platform, accountName);
+            await fsp.mkdir(slotDir, { recursive: true });
+            await saveSessionFromPlatform(PLATFORM_INFO[platform], slotDir, platform);
+            console.log(`[discord] auto-saved new login (${ident.username || ident.id}) into slot "${accountName}"`);
+        } catch (e) {}
+    }, 2500);
+}
+
 // Epic rotates the RememberMe token on every launcher start, so a backup goes
 // stale the moment its account is used. Like TcNo, re-save the CURRENT account's
 // live session into its slot before overwriting the live files with the target's.
@@ -485,10 +801,36 @@ async function resaveCurrentSessionBeforeSwitch(platform, info, targetAccountNam
                     }
                 }
             }
+        } else if (isDiscordPlatform(platform)) {
+            const liveIdent = readDiscordIdentity(getDiscordLiveDataDir(platform), true);
+            if (!liveIdent || !liveIdent.id || !liveIdent.hasToken) return;
+
+            if (liveIdent.id) {
+                const matchedSlot = findDiscordSlotByUserId(platform, liveIdent.id);
+                if (matchedSlot) {
+                    if (matchedSlot !== targetAccountName) currentName = matchedSlot;
+                    else return; // Live session already belongs to the target account; don't overwrite another slot!
+                } else {
+                    // This is a newly logged-in Discord account not yet matched by ID.
+                    // Save it into the active pending slot if one was waiting for login.
+                    const state = readPlatformActiveState();
+                    const candidate = state[platform];
+                    if (candidate && candidate !== targetAccountName) {
+                        const candDir = path.join(platDir, candidate);
+                        if (fs.existsSync(candDir)) {
+                            const candIdent = readDiscordIdentity(candDir);
+                            if (!candIdent || candIdent.pendingLogin || !candIdent.id) {
+                                currentName = candidate;
+                            }
+                        }
+                    }
+                }
+            }
+            if (!currentName) return;
         }
 
-        // Fallback: last known active account from state
-        if (!currentName) {
+        // Fallback for other platforms: last known active account from state
+        if (!currentName && !isDiscordPlatform(platform)) {
             const state = readPlatformActiveState();
             if (state[platform] && state[platform] !== targetAccountName) {
                 const dir = path.join(platDir, state[platform]);
@@ -509,6 +851,10 @@ async function resaveCurrentSessionBeforeSwitch(platform, info, targetAccountNam
 async function restoreSessionToPlatform(info, sourceDir, platform = '') {
     const roots = getSessionRoots(info);
     let restored = 0;
+
+    if (isDiscordPlatform(platform)) {
+        await clearDiscordLiveSession(platform);
+    }
 
     const savedRoot = roots.find(r => r.slot === 'Saved');
     if (savedRoot && fs.existsSync(path.join(sourceDir, 'Config')) && !fs.existsSync(path.join(sourceDir, 'Saved'))) {
@@ -551,7 +897,7 @@ async function saveSessionFromPlatform(info, targetDir, platform = '') {
         try {
             sendSessionProgress(platform, `saving-${root.slot}`);
             await removePathSafe(destSlot);
-            await fsp.mkdir(destSlot, { recursive: true });
+            await fsp.mkdir(path.dirname(destSlot), { recursive: true });
             await copyTreeAsync(root.path, destSlot);
             saved++;
             await new Promise(r => setImmediate(r));
@@ -559,6 +905,25 @@ async function saveSessionFromPlatform(info, targetDir, platform = '') {
             console.error(`[session] save failed ${root.slot}:`, e.message);
         }
     }
+
+    if (isDiscordPlatform(platform) && saved > 0) {
+        try {
+            const liveIdent = readDiscordIdentity(getDiscordLiveDataDir(platform), true) || readDiscordIdentity(targetDir, true);
+            if (liveIdent && liveIdent.id) {
+                await fsp.writeFile(
+                    path.join(targetDir, 'discord-meta.json'),
+                    JSON.stringify({
+                        id: String(liveIdent.id),
+                        username: liveIdent.username || null,
+                        pendingLogin: false,
+                        savedAt: new Date().toISOString()
+                    }, null, 2),
+                    'utf-8'
+                );
+            }
+        } catch (e) {}
+    }
+
     return saved;
 }
 
@@ -568,7 +933,7 @@ function createWindow() {
     height: 700,
     minWidth: 800,
     minHeight: 600,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#000000',
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false
@@ -577,6 +942,19 @@ function createWindow() {
   });
 
   mainWindow.loadFile('index.html');
+
+  // The renderer has Node access, so it must never navigate to or open remote
+  // pages inside Electron. Send http(s) links to the system browser instead.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith('file://')) {
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
 
   // Prevent app from closing, minimize to tray instead
   mainWindow.on('close', function (event) {
@@ -630,6 +1008,8 @@ function updateTrayMenu() {
 }
 
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
+
   // Clean up autostart settings if running in development mode
   // to prevent the terminal window starting on Windows boot.
   if (!app.isPackaged) {
@@ -756,6 +1136,15 @@ ipcMain.handle('decrypt-data', (event, base64data) => {
 
 ipcMain.handle('encryption-available', () => safeStorage.isEncryptionAvailable());
 
+async function isProcessStillRunning(imageName) {
+    const image = String(imageName).replace(/"/g, '');
+    return new Promise((resolve) => {
+        exec(`tasklist /FI "IMAGENAME eq ${image}" /NH`, (err, stdout) => {
+            resolve(!err && String(stdout || '').toLowerCase().includes(image.toLowerCase()));
+        });
+    });
+}
+
 async function killPlatformProcesses(platform) {
     const info = PLATFORM_INFO[platform];
     const list = (info && info.kill) ? info.kill : (info && info.process ? [info.process] : []);
@@ -763,8 +1152,21 @@ async function killPlatformProcesses(platform) {
         const image = String(proc).replace(/"/g, '');
         await new Promise(r => exec(`taskkill /F /IM "${image}" /T`, () => r()));
     }
-    const delay = (info && info.killDelayMs) ? info.killDelayMs : 1500;
-    await new Promise(r => setTimeout(r, delay));
+    const maxWait = Math.max((info && info.killDelayMs) ? info.killDelayMs : 1500, 2500);
+    const start = Date.now();
+    while (Date.now() - start < maxWait) {
+        await new Promise(r => setTimeout(r, 350));
+        let anyAlive = false;
+        for (const proc of list) {
+            if (await isProcessStillRunning(proc)) {
+                anyAlive = true;
+                const image = String(proc).replace(/"/g, '');
+                await new Promise(r => exec(`taskkill /F /IM "${image}" /T`, () => r()));
+            }
+        }
+        if (!anyAlive) break;
+    }
+    await new Promise(r => setTimeout(r, 600));
 }
 
 ipcMain.handle('save-platform-session', async (event, platform, accountName) => {
@@ -772,9 +1174,54 @@ ipcMain.handle('save-platform-session', async (event, platform, accountName) => 
         const info = PLATFORM_INFO[platform];
         if (!info) throw new Error('Unknown platform.');
 
+        if (isDiscordPlatform(platform)) stopDiscordLoginWatcher(platform);
         await killPlatformProcesses(platform);
 
         const targetDir = sessionSlotDir(platform, accountName);
+
+        if (isDiscordPlatform(platform)) {
+            const trimmedName = String(accountName).trim();
+            const liveDir = getDiscordLiveDataDir(platform);
+            const liveIdent = readDiscordIdentity(liveDir, true);
+            const existingOwner = (liveIdent && liveIdent.id)
+                ? findDiscordSlotByUserId(platform, liveIdent.id, trimmedName)
+                : null;
+
+            // If the currently logged-in Discord account is already saved under another
+            // slot (e.g. k_f), or Discord is not logged in yet: refresh the existing
+            // slot, prepare a clean login screen for the new account, and auto-save it
+            // as soon as the user signs in!
+            if (existingOwner || !liveIdent || !liveIdent.hasToken) {
+                if (existingOwner && liveIdent && liveIdent.hasToken) {
+                    const existingDir = sessionSlotDir(platform, existingOwner);
+                    await saveSessionFromPlatform(info, existingDir, platform);
+                }
+                await removePathSafe(targetDir);
+                await fsp.mkdir(targetDir, { recursive: true });
+                await fsp.writeFile(
+                    path.join(targetDir, 'discord-meta.json'),
+                    JSON.stringify({ pendingLogin: true, createdAt: new Date().toISOString() }, null, 2),
+                    'utf-8'
+                );
+                await clearDiscordLiveSession(platform);
+
+                const state = readPlatformActiveState();
+                state[platform] = trimmedName;
+                writePlatformActiveState(state);
+
+                const excluded = getOtherDiscordUserIds(platform, trimmedName);
+                if (liveIdent && liveIdent.id) excluded.add(String(liveIdent.id));
+                launchPlatformAppMain(platform);
+                watchDiscordLoginForSlot(platform, trimmedName, excluded);
+
+                return {
+                    success: true,
+                    needsNewLogin: true,
+                    existingAccount: existingOwner || null
+                };
+            }
+        }
+
         const createdDir = !fs.existsSync(targetDir);
         if (createdDir) fs.mkdirSync(targetDir, { recursive: true });
 
@@ -787,8 +1234,12 @@ ipcMain.handle('save-platform-session', async (event, platform, accountName) => 
         }
 
         const state = readPlatformActiveState();
-        state[platform] = accountName;
+        state[platform] = String(accountName).trim(); // must match the (trimmed) slot folder name
         writePlatformActiveState(state);
+
+        if (isDiscordPlatform(platform)) {
+            launchPlatformAppMain(platform);
+        }
 
         return { success: true, savedSlots: savedCount };
     } catch (e) {
@@ -803,10 +1254,52 @@ ipcMain.handle('switch-platform-session', async (event, platform, accountName) =
 
         if (!fs.existsSync(sourceDir)) throw new Error('Session not found.');
 
+        if (isDiscordPlatform(platform)) stopDiscordLoginWatcher(platform);
         await killPlatformProcesses(platform);
 
         // Keep the current account's slot fresh (Epic rotates tokens every launch)
         await resaveCurrentSessionBeforeSwitch(platform, info, accountName);
+
+        if (isDiscordPlatform(platform)) {
+            const trimmedName = String(accountName).trim();
+            const targetIdent = readDiscordIdentity(sourceDir);
+            const duplicateOwner = (targetIdent && targetIdent.id)
+                ? findDiscordSlotByUserId(platform, targetIdent.id, trimmedName)
+                : null;
+            const isDuplicateOfOtherSlot = duplicateOwner && (
+                !targetIdent.username ||
+                duplicateOwner.toLowerCase() === String(targetIdent.username).toLowerCase() ||
+                trimmedName.toLowerCase() !== String(targetIdent.username).toLowerCase()
+            );
+
+            // If this slot was created as pending-login, lacks a flushed token, or was
+            // saved with another slot's Discord account, open Discord on a clean login
+            // screen (with Browser Handoff disabled) so the user can sign into this
+            // account once and auto-save it.
+            if (!targetIdent || targetIdent.pendingLogin || !targetIdent.hasToken || isDuplicateOfOtherSlot) {
+                await removePathSafe(sourceDir);
+                await fsp.mkdir(sourceDir, { recursive: true });
+                await fsp.writeFile(
+                    path.join(sourceDir, 'discord-meta.json'),
+                    JSON.stringify({ pendingLogin: true, createdAt: new Date().toISOString() }, null, 2),
+                    'utf-8'
+                );
+                await clearDiscordLiveSession(platform);
+
+                const state = readPlatformActiveState();
+                state[platform] = trimmedName;
+                writePlatformActiveState(state);
+
+                const excluded = getOtherDiscordUserIds(platform, trimmedName);
+                if (targetIdent && targetIdent.id) excluded.add(String(targetIdent.id));
+                const launchDelay = info.launchDelayMs || 800;
+                await new Promise(r => setTimeout(r, launchDelay));
+                launchPlatformAppMain(platform);
+                watchDiscordLoginForSlot(platform, trimmedName, excluded);
+
+                return { success: true, restored: 1, launched: true, needsNewLogin: true };
+            }
+        }
 
         let restored = 0;
         if (platform === 'epic' && info.useTcNoStyle) {
@@ -819,7 +1312,7 @@ ipcMain.handle('switch-platform-session', async (event, platform, accountName) =
         }
 
         const state = readPlatformActiveState();
-        state[platform] = accountName;
+        state[platform] = String(accountName).trim();
         writePlatformActiveState(state);
 
         const launchDelay = info.launchDelayMs || 800;
@@ -896,12 +1389,26 @@ ipcMain.handle('platform-prepare-new-account', async (event, platform) => {
         const info = PLATFORM_INFO[platform];
         if (!info) throw new Error('Unknown platform.');
 
+        if (isDiscordPlatform(platform)) stopDiscordLoginWatcher(platform);
+
         // Close the launcher so its session files aren't locked
         await killPlatformProcesses(platform);
 
         let result;
         if (platform === 'epic' && info.useTcNoStyle) {
             result = await epicPrepareNewAccount(info, platform);
+        } else if (isDiscordPlatform(platform)) {
+            const liveIdent = readDiscordIdentity(getDiscordLiveDataDir(platform), true);
+            if (liveIdent && liveIdent.id) {
+                const matchedSlot = findDiscordSlotByUserId(platform, liveIdent.id);
+                if (matchedSlot) {
+                    await saveSessionFromPlatform(info, sessionSlotDir(platform, matchedSlot), platform);
+                }
+            }
+            const cleared = await clearDiscordLiveSession(platform);
+            const state = readPlatformActiveState();
+            if (state[platform]) { delete state[platform]; writePlatformActiveState(state); }
+            result = { success: true, cleared };
         } else {
             // Generic launchers: the whole session-root folder(s) hold the login, so
             // clearing them makes the launcher reopen on its login screen. There is no
@@ -1042,7 +1549,7 @@ ipcMain.handle('get-system-stats', async () => {
 ipcMain.handle('get-gpu-stats', () => {
     return new Promise((resolve) => {
         // Try nvidia-smi first
-        exec('nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits', (err, stdout) => {
+        exec('nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits', { timeout: 5000, windowsHide: true }, (err, stdout) => {
             if (!err && stdout && stdout.trim()) {
                 const line = stdout.trim().split(/\r?\n/)[0];
                 const parts = line.split(',').map(s => s.trim());
@@ -1057,7 +1564,7 @@ ipcMain.handle('get-gpu-stats', () => {
                 });
             }
             // Fallback: try Windows Performance Counter for GPU
-            exec('powershell -Command "(Get-Counter \'\\GPU Engine(*engtype_3D)\\Utilization Percentage\' -ErrorAction SilentlyContinue).CounterSamples | Where-Object {$_.CookedValue -gt 0} | Measure-Object -Property CookedValue -Sum | Select-Object -ExpandProperty Sum"', (err2, stdout2) => {
+            exec('powershell -Command "(Get-Counter \'\\GPU Engine(*engtype_3D)\\Utilization Percentage\' -ErrorAction SilentlyContinue).CounterSamples | Where-Object {$_.CookedValue -gt 0} | Measure-Object -Property CookedValue -Sum | Select-Object -ExpandProperty Sum"', { timeout: 8000, windowsHide: true }, (err2, stdout2) => {
                 const usage = parseFloat(stdout2 || '');
                 if (!isNaN(usage)) {
                     return resolve({ available: true, name: 'GPU', usage: Math.min(100, Math.round(usage)), type: 'generic' });
@@ -1141,27 +1648,6 @@ ipcMain.handle('open-external', (event, url) => {
 
 ipcMain.handle('app-version', () => app.getVersion());
 
-// ===== Backup / Import / Export =====
-ipcMain.handle('export-backup', async () => {
-    const result = await dialog.showSaveDialog(mainWindow, {
-        title: 'حفظ النسخة الاحتياطية',
-        defaultPath: `nexus-backup-${new Date().toISOString().split('T')[0]}.json`,
-        filters: [{ name: 'JSON Backup', extensions: ['json'] }]
-    });
-    if (result.canceled || !result.filePath) return { success: false, canceled: true };
-    return { success: true, filePath: result.filePath };
-});
-
-ipcMain.handle('import-backup', async () => {
-    const result = await dialog.showOpenDialog(mainWindow, {
-        title: 'اختر ملف النسخة الاحتياطية',
-        filters: [{ name: 'JSON Backup', extensions: ['json'] }],
-        properties: ['openFile']
-    });
-    if (result.canceled || result.filePaths.length === 0) return { success: false, canceled: true };
-    return { success: true, filePath: result.filePaths[0] };
-});
-
 // ===== Process Monitor for Playtime Tracking =====
 ipcMain.handle('is-process-running', (event, processName) => {
     const image = String(processName || '').replace(/"/g, '');
@@ -1218,16 +1704,19 @@ function probeService(hostname, path = '/', timeoutMs = 5000) {
 
 ipcMain.handle('get-steam-status', async () => {
     try {
-        // Probe key Steam services in parallel
-        const services = {
-            'Steam Store': await probeService('store.steampowered.com'),
-            'Community': await probeService('steamcommunity.com'),
-            'Web API': await probeService('api.steampowered.com', '/ISteamWebAPIUtil/GetServerInfo/v1/'),
-            'CDN (Akamai)': await probeService('cdn.akamai.steamstatic.com'),
-            'CDN (Cloudflare)': await probeService('cdn.cloudflare.steamstatic.com'),
-            'Help Site': await probeService('help.steampowered.com'),
-            'Partner Network': await probeService('partner.steamgames.com')
-        };
+        // Probe key Steam services in parallel (sequential awaits could take 7 x 5s)
+        const targets = [
+            ['Steam Store', 'store.steampowered.com'],
+            ['Community', 'steamcommunity.com'],
+            ['Web API', 'api.steampowered.com', '/ISteamWebAPIUtil/GetServerInfo/v1/'],
+            ['CDN (Akamai)', 'cdn.akamai.steamstatic.com'],
+            ['CDN (Cloudflare)', 'cdn.cloudflare.steamstatic.com'],
+            ['Help Site', 'help.steampowered.com'],
+            ['Partner Network', 'partner.steamgames.com']
+        ];
+        const probed = await Promise.all(targets.map(([, host, probePath]) => probeService(host, probePath)));
+        const services = {};
+        targets.forEach(([name], i) => { services[name] = probed[i]; });
         
         const result = {};
         for (const name in services) {

@@ -200,6 +200,34 @@
                                 <button class="btn btn-switch launch-platform-btn" data-platform="ubisoft" data-i18n-label="launcher.launch">Launch</button>
                             </div>
                         </div>
+                        <div class="account-card">
+                            <div class="card-header">
+                                <div class="profile-pic placeholder-pic" style="background: #5865F2; color: white;">
+                                    <i class="fa-brands fa-discord"></i>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <h3>Discord</h3>
+                                <p class="steam-id">Discord</p>
+                            </div>
+                            <div class="card-actions">
+                                <button class="btn btn-switch launch-platform-btn" data-platform="discord" data-i18n-label="launcher.launch">Launch</button>
+                            </div>
+                        </div>
+                        <div class="account-card">
+                            <div class="card-header">
+                                <div class="profile-pic placeholder-pic" style="background: #eab308; color: #111;">
+                                    <i class="fa-brands fa-discord"></i>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <h3>Discord Canary</h3>
+                                <p class="steam-id">Canary</p>
+                            </div>
+                            <div class="card-actions">
+                                <button class="btn btn-switch launch-platform-btn" data-platform="discord_canary" data-i18n-label="launcher.launch">Launch</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -378,42 +406,37 @@
 
                 <!-- Backup View -->
                 <div id="view-backup" class="view-section" style="display: none;">
-                    <div class="info-box" style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; margin-bottom: 1rem;">
-                        <i class="fa-solid fa-shield-halved" style="color: var(--primary); margin-left: 0.5rem;"></i>
-                        <span data-i18n="backup.info">النسخ الاحتياطي يحفظ جميع إعدادات حساباتك، ملاحظاتك، أوقات اللعب، والأغلفة المخصصة.</span>
+                    <div class="info-box" style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem;">
+                        <div>
+                            <i class="fa-solid fa-shield-halved" style="color: var(--success); margin-left: 0.5rem;"></i>
+                            <span data-i18n="backup.info">النسخ الاحتياطي التلقائي مفعّل — يحفظ جميع حساباتك، جلسات Steam، ملاحظاتك، أوقات اللعب، والأغلفة المخصصة تلقائياً.</span>
+                        </div>
+                        <span id="autoBackupLastTime" style="font-size: 0.8rem; color: var(--text-muted);"></span>
                     </div>
                     
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem;">
-                        <div class="account-card" style="text-align: center; display: block;">
-                            <i class="fa-solid fa-file-export" style="font-size: 2.5rem; color: var(--primary); margin-bottom: 0.75rem;"></i>
-                            <h3 data-i18n="backup.export">تصدير إلى ملف</h3>
-                            <p class="steam-id" data-i18n="backup.create_desc" style="margin-bottom: 1rem;">حفظ جميع البيانات في ملف</p>
-                            <button class="btn btn-primary" id="btnExportBackup" style="width: 100%;">
-                                <i class="fa-solid fa-download"></i> <span data-i18n="backup.export">تصدير إلى ملف</span>
-                            </button>
-                        </div>
-                        <div class="account-card" style="text-align: center; display: block;">
-                            <i class="fa-solid fa-file-import" style="font-size: 2.5rem; color: var(--success); margin-bottom: 0.75rem;"></i>
-                            <h3 data-i18n="backup.import">استيراد من ملف</h3>
-                            <p class="steam-id" data-i18n="backup.restore_desc" style="margin-bottom: 1rem;">استرجاع البيانات من ملف</p>
-                            <button class="btn" id="btnImportBackup" style="width: 100%;">
-                                <i class="fa-solid fa-upload"></i> <span data-i18n="backup.import">استيراد من ملف</span>
-                            </button>
-                        </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
                         <div class="account-card" style="text-align: center; display: block;">
                             <i class="fa-solid fa-cloud-arrow-up" style="font-size: 2.5rem; color: var(--accent); margin-bottom: 0.75rem;"></i>
                             <h3 data-i18n="backup.create_backup">إنشاء نسخة احتياطية</h3>
-                            <p class="steam-id" style="margin-bottom: 1rem;">Steam config + userdata</p>
-                            <button class="btn" id="btnBackup" style="width: 100%;">
+                            <p class="steam-id" style="margin-bottom: 1rem;">Documents/NexusSteamBackup</p>
+                            <button class="btn btn-primary" id="btnBackup" style="width: 100%;">
                                 <i class="fa-solid fa-copy"></i> <span data-i18n="backup.steam_backup_btn">نسخ Steam</span>
                             </button>
                         </div>
                         <div class="account-card" style="text-align: center; display: block;">
                             <i class="fa-solid fa-rotate-left" style="font-size: 2.5rem; color: var(--warning); margin-bottom: 0.75rem;"></i>
                             <h3 data-i18n="backup.restore_backup">استعادة من نسخة</h3>
-                            <p class="steam-id" style="margin-bottom: 1rem;">Steam config + userdata</p>
+                            <p class="steam-id" style="margin-bottom: 1rem;">Documents/NexusSteamBackup</p>
                             <button class="btn" id="btnRestore" style="width: 100%;">
                                 <i class="fa-solid fa-rotate-left"></i> <span data-i18n="backup.steam_restore_btn">استعادة Steam</span>
+                            </button>
+                        </div>
+                        <div class="account-card" style="text-align: center; display: block;">
+                            <i class="fa-solid fa-folder-open" style="font-size: 2.5rem; color: var(--primary); margin-bottom: 0.75rem;"></i>
+                            <h3 data-i18n="backup.open_folder">فتح مجلد النسخ الاحتياطي</h3>
+                            <p class="steam-id" style="margin-bottom: 1rem;" data-i18n="backup.open_folder_desc">استعراض ملفات النسخ الاحتياطي المحفوظة</p>
+                            <button class="btn" id="btnOpenBackupFolder" style="width: 100%;">
+                                <i class="fa-solid fa-folder-open"></i> <span data-i18n="backup.open_folder_btn">فتح المجلد</span>
                             </button>
                         </div>
                     </div>
@@ -442,11 +465,11 @@
                                 <p data-i18n="settings.theme_desc">اختر لون الإضاءة المفضل</p>
                             </div>
                             <div class="theme-colors" style="display: flex; gap: 0.5rem;">
-                                <button class="color-btn" data-color="#60cdff" style="width: 28px; height: 28px; border-radius: 50%; background: #60cdff; border: 2px solid white; cursor: pointer;"></button>
-                                <button class="color-btn" data-color="#6ccb5f" style="width: 28px; height: 28px; border-radius: 50%; background: #6ccb5f; border: 2px solid transparent; cursor: pointer;"></button>
-                                <button class="color-btn" data-color="#ff99a4" style="width: 28px; height: 28px; border-radius: 50%; background: #ff99a4; border: 2px solid transparent; cursor: pointer;"></button>
-                                <button class="color-btn" data-color="#b794f6" style="width: 28px; height: 28px; border-radius: 50%; background: #b794f6; border: 2px solid transparent; cursor: pointer;"></button>
-                                <button class="color-btn" data-color="#fce100" style="width: 28px; height: 28px; border-radius: 50%; background: #fce100; border: 2px solid transparent; cursor: pointer;"></button>
+                                <button class="color-btn" data-color="#0a84ff" style="width: 28px; height: 28px; border-radius: 50%; background: #0a84ff; border: 2px solid white; cursor: pointer;"></button>
+                                <button class="color-btn" data-color="#30d158" style="width: 28px; height: 28px; border-radius: 50%; background: #30d158; border: 2px solid transparent; cursor: pointer;"></button>
+                                <button class="color-btn" data-color="#ff375f" style="width: 28px; height: 28px; border-radius: 50%; background: #ff375f; border: 2px solid transparent; cursor: pointer;"></button>
+                                <button class="color-btn" data-color="#bf5af2" style="width: 28px; height: 28px; border-radius: 50%; background: #bf5af2; border: 2px solid transparent; cursor: pointer;"></button>
+                                <button class="color-btn" data-color="#ff9f0a" style="width: 28px; height: 28px; border-radius: 50%; background: #ff9f0a; border: 2px solid transparent; cursor: pointer;"></button>
                             </div>
                         </div>
 
@@ -517,6 +540,8 @@
                     <button type="button" class="btn platform-select-btn" data-plat="ea">EA</button>
                     <button type="button" class="btn platform-select-btn" data-plat="ubisoft">Ubisoft</button>
                     <button type="button" class="btn platform-select-btn" data-plat="battlenet"><i class="fa-brands fa-battle-net"></i> BN</button>
+                    <button type="button" class="btn platform-select-btn" data-plat="discord"><i class="fa-brands fa-discord"></i> Discord</button>
+                    <button type="button" class="btn platform-select-btn" data-plat="discord_canary"><i class="fa-brands fa-discord" style="color: #eab308;"></i> Canary</button>
                 </div>
             </div>
 

@@ -1583,3 +1583,863 @@ body::before {
         padding: 1rem;
     }
 }
+
+
+
+/* =====================================================================
+   iOS THEME LAYER  (overrides the Fluent styles above)
+   Grouped-inset cards, frosted glass, large radii, pill controls,
+   spring animations, SF-style typography.
+   ===================================================================== */
+:root {
+    --ios-font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+    --ios-spring: cubic-bezier(0.32, 0.72, 0, 1);
+
+    --bg-main: #000000;
+    --bg-mica: #000000;
+    --bg-sidebar: rgba(28, 28, 30, 0.72);
+    --bg-card: #1c1c1e;
+    --bg-card-hover: #232325;
+    --bg-elevated: #2c2c2e;
+
+    --primary: #0a84ff;
+    --primary-hover: #3b9bff;
+    --primary-active: #0066d6;
+    --primary-glow: rgba(10, 132, 255, 0.35);
+
+    --accent: #64d2ff;
+    --success: #30d158;
+    --danger: #ff453a;
+    --warning: #ffd60a;
+
+    --text-main: #ffffff;
+    --text-secondary: rgba(235, 235, 245, 0.8);
+    --text-muted: rgba(235, 235, 245, 0.6);
+    --text-disabled: rgba(235, 235, 245, 0.3);
+
+    --border: rgba(84, 84, 88, 0.4);
+    --border-strong: rgba(84, 84, 88, 0.65);
+    --divider: rgba(84, 84, 88, 0.55);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-flyout: 0 20px 60px rgba(0, 0, 0, 0.6);
+
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 18px;
+    --radius-xl: 24px;
+}
+
+* { font-family: var(--ios-font); }
+
+body {
+    background: #000;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* soft wallpaper glow behind the glass */
+body::before {
+    background:
+        radial-gradient(60% 50% at 85% 0%, rgba(10, 132, 255, 0.22) 0%, transparent 60%),
+        radial-gradient(50% 45% at 0% 100%, rgba(191, 90, 242, 0.16) 0%, transparent 60%),
+        radial-gradient(40% 40% at 50% 50%, rgba(48, 209, 88, 0.05) 0%, transparent 70%);
+}
+
+/* ---------- Sidebar: frosted glass ---------- */
+.sidebar {
+    width: 250px;
+    margin: 12px;
+    height: calc(100vh - 24px);
+    padding: 1rem 0.6rem;
+    background: var(--bg-sidebar);
+    backdrop-filter: blur(40px) saturate(180%);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border: 0.5px solid rgba(255, 255, 255, 0.12);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.1);
+}
+
+[dir="ltr"] .sidebar { border: 0.5px solid rgba(255, 255, 255, 0.12); }
+
+.brand { padding: 0.4rem 0.9rem 1.25rem; }
+
+.brand-icon {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    color: #fff;
+    background: linear-gradient(180deg, #5ac8fa, #0a84ff);
+    border-radius: 9px;               /* app-icon squircle */
+    box-shadow: 0 2px 8px var(--primary-glow);
+}
+
+.brand h2 { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.02em; }
+
+.nav-menu { gap: 4px; padding: 0 0.2rem; }
+
+.nav-item {
+    padding: 0.65rem 0.8rem;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    transition: background 0.25s var(--ios-spring), transform 0.25s var(--ios-spring);
+}
+
+.nav-item i {
+    width: 28px;
+    height: 28px;
+    line-height: 28px;
+    font-size: 0.8rem;
+    border-radius: 8px;
+    color: #fff;
+    background: #8e8e93;              /* iOS Settings-style icon tiles */
+}
+
+.nav-item[data-target="accounts"] i { background: #0a84ff; }
+.nav-item[data-target="launcher"] i { background: #ff9f0a; }
+.nav-item[data-target="games"] i { background: #bf5af2; }
+.nav-item[data-target="performance"] i { background: #30d158; }
+.nav-item[data-target="backup"] i { background: #64d2ff; }
+.nav-item[data-target="settings"] i { background: #8e8e93; }
+
+.nav-item:hover { background: rgba(255, 255, 255, 0.07); }
+.nav-item:active { transform: scale(0.97); background: rgba(255, 255, 255, 0.1); }
+
+.nav-item.active {
+    background: rgba(120, 120, 128, 0.32);
+    color: #fff;
+    font-weight: 600;
+}
+
+.nav-item.active::before { display: none; }
+.nav-item.active i { color: #fff; }
+
+.sidebar-footer {
+    border-top: 0.5px solid var(--divider);
+    padding: 0.9rem 0.9rem 0.4rem;
+}
+
+/* ---------- Main ---------- */
+.main-content {
+    background: transparent;
+    padding: 1.5rem 2rem 2rem;
+    padding-inline-start: 1.5rem;     /* side next to the floating sidebar */
+    padding-inline-end: 2.25rem;
+}
+
+.main-content::-webkit-scrollbar { width: 6px; }
+.main-content::-webkit-scrollbar-thumb { background: rgba(235, 235, 245, 0.25); border-radius: 3px; }
+.main-content::-webkit-scrollbar-thumb:hover { background: rgba(235, 235, 245, 0.4); }
+
+/* Large title */
+.header { margin-bottom: 1.5rem; align-items: flex-end; }
+.header-text h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+.header-text p { font-size: 0.95rem; color: var(--text-muted); }
+
+/* ---------- Buttons: pills ---------- */
+.btn {
+    padding: 0.55rem 1.1rem;
+    background: rgba(120, 120, 128, 0.24);
+    color: var(--primary);
+    border: none;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    transition: transform 0.25s var(--ios-spring), opacity 0.2s ease, background 0.2s ease;
+}
+
+.btn:hover { background: rgba(120, 120, 128, 0.36); border-color: transparent; }
+.btn:active { transform: scale(0.95); opacity: 0.8; background: rgba(120, 120, 128, 0.36); }
+
+.btn-primary,
+.btn-switch,
+.btn-login-acc {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    box-shadow: none;
+}
+
+.btn-primary:hover,
+.btn-switch:hover,
+.btn-login-acc:hover { background: var(--primary-hover); filter: none; transform: none; }
+.btn-primary:active,
+.btn-switch:active,
+.btn-login-acc:active { background: var(--primary-active); transform: scale(0.95); }
+
+.btn-switch-acc {
+    background: rgba(10, 132, 255, 0.16);
+    color: var(--primary);
+    border: none;
+}
+.btn-switch-acc:hover { background: rgba(10, 132, 255, 0.26); }
+
+.btn-switch.disabled,
+.btn-switch[disabled] {
+    background: rgba(120, 120, 128, 0.2);
+    color: var(--text-disabled);
+    border: none;
+}
+
+.btn-icon {
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(120, 120, 128, 0.24);
+    transition: transform 0.25s var(--ios-spring), background 0.2s ease;
+}
+.btn-icon:hover { background: rgba(120, 120, 128, 0.4); }
+.btn-icon:active { transform: scale(0.9); }
+
+.active-acc-btn { background: var(--primary) !important; color: #fff !important; }
+
+/* ---------- Segmented control ---------- */
+.view-toggle {
+    background: rgba(118, 118, 128, 0.24);
+    border: none;
+    border-radius: 10px;
+    padding: 2px;
+}
+
+.view-toggle-btn {
+    border-radius: 8px;
+    padding: 0.35rem 0.8rem;
+    color: var(--text-main);
+    font-weight: 500;
+    transition: background 0.3s var(--ios-spring), box-shadow 0.3s var(--ios-spring);
+}
+
+.view-toggle-btn.active {
+    background: #636366;
+    color: #fff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3), 0 3px 1px rgba(0, 0, 0, 0.04);
+}
+
+/* ---------- Cards ---------- */
+.accounts-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.9rem; }
+
+.account-card,
+.booster-card {
+    background: var(--bg-card);
+    border: none;
+    border-radius: var(--radius-lg);
+    padding: 1.25rem;
+    box-shadow: var(--shadow-card);
+    transition: transform 0.35s var(--ios-spring), background 0.2s ease, box-shadow 0.35s var(--ios-spring);
+}
+
+.account-card:hover,
+.booster-card:hover {
+    background: var(--bg-card-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.account-card:active { transform: scale(0.985); }
+
+.account-card.active-account,
+.active-account {
+    background: linear-gradient(180deg, rgba(10, 132, 255, 0.2), rgba(10, 132, 255, 0.08));
+    box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+
+.account-card--pick { border: none; box-shadow: inset 0 0 0 1px rgba(10, 132, 255, 0.4); }
+.account-card--pick:hover { border: none; box-shadow: inset 0 0 0 1.5px var(--primary), 0 10px 30px rgba(0, 0, 0, 0.45); }
+
+.profile-pic {
+    width: 76px;
+    height: 76px;
+    border: none;
+    border-radius: 50%;
+    background: var(--bg-elevated);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+/* Launcher tiles look like app icons */
+#view-launcher .profile-pic { border-radius: 22px; width: 80px; height: 80px; }
+
+.account-status {
+    background: var(--success);
+    color: #fff;
+    border-radius: 999px;
+    padding: 0.15rem 0.55rem;
+}
+
+.card-body h3 { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.02em; }
+.steam-id { font-family: var(--ios-font); font-size: 0.8rem; color: var(--text-muted); }
+.games-count,
+.stat-pill { background: rgba(120, 120, 128, 0.24); border: none; border-radius: 999px; }
+
+.accounts-grid.list-view { gap: 1px; background: var(--divider); border-radius: var(--radius-lg); overflow: hidden; }
+.accounts-grid.list-view .account-card {
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    padding: 0.75rem 1rem;
+}
+.accounts-grid.list-view .profile-pic { width: 48px; height: 48px; }
+
+/* ---------- Session hero ---------- */
+.session-hero {
+    border: none;
+    border-radius: var(--radius-xl);
+    background: var(--bg-card);
+    box-shadow: var(--shadow-card);
+}
+.session-hero--active { border: none; box-shadow: 0 10px 40px rgba(10, 132, 255, 0.2); }
+.session-hero--idle { border: none; }
+.session-hero--active .session-hero-bg {
+    background: linear-gradient(135deg, rgba(10, 132, 255, 0.32) 0%, rgba(94, 92, 230, 0.18) 50%, transparent 85%);
+}
+.session-hero--idle .session-hero-bg {
+    background: linear-gradient(135deg, rgba(255, 214, 10, 0.14) 0%, rgba(255, 159, 10, 0.06) 50%, transparent 85%);
+}
+.session-hero-avatar {
+    border: none;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.session-hero-icon-wrap { background: rgba(10, 132, 255, 0.18); border: none; }
+.session-hero-info h2 { font-weight: 800; }
+
+.session-badge { border: none; border-radius: 999px; }
+.session-badge--online { background: rgba(48, 209, 88, 0.2); }
+.session-badge--offline { background: rgba(120, 120, 128, 0.24); }
+.session-badge--login { background: rgba(255, 214, 10, 0.18); }
+
+.accounts-platform-title { border-bottom: none; font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; }
+.accounts-section-label { text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.06em; }
+.accounts-section-label::after { background: var(--divider); height: 0.5px; }
+
+/* ---------- Grouped settings rows ---------- */
+.setting-row {
+    background: var(--bg-card);
+    border: none;
+    border-radius: var(--radius-md);
+    padding: 0.9rem 1.1rem;
+    margin-bottom: 0.6rem;
+}
+.setting-row:hover { background: var(--bg-card-hover); }
+.setting-info h4 { font-size: 1rem; font-weight: 500; }
+
+/* iOS switch: used by the existing toggle buttons in Settings / Performance */
+#toggleAutoStart,
+#toggleEncryption,
+#toggleGameBooster {
+    position: relative;
+    width: 51px;
+    height: 31px;
+    padding: 0;
+    border-radius: 999px;
+    background: rgba(120, 120, 128, 0.32);
+    color: transparent;
+    font-size: 0;
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: background 0.3s var(--ios-spring);
+}
+#toggleAutoStart > *,
+#toggleEncryption > *,
+#toggleGameBooster > * { display: none !important; }
+
+#toggleAutoStart::after,
+#toggleEncryption::after,
+#toggleGameBooster::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35), 0 1px 1px rgba(0, 0, 0, 0.16);
+    transition: transform 0.3s var(--ios-spring);
+}
+#toggleAutoStart:hover,
+#toggleEncryption:hover,
+#toggleGameBooster:hover { background: rgba(120, 120, 128, 0.4); }
+#toggleAutoStart:active::after,
+#toggleEncryption:active::after,
+#toggleGameBooster:active::after { width: 32px; }
+
+/* "on" state: the app marks active toggles with these classes */
+#toggleAutoStart.active, #toggleAutoStart.enabled, #toggleAutoStart.btn-primary, #toggleAutoStart.on,
+#toggleEncryption.active, #toggleEncryption.enabled, #toggleEncryption.btn-primary, #toggleEncryption.on,
+#toggleGameBooster.active, #toggleGameBooster.enabled, #toggleGameBooster.btn-primary, #toggleGameBooster.on {
+    background: var(--success);
+}
+#toggleAutoStart.active::after, #toggleAutoStart.enabled::after, #toggleAutoStart.btn-primary::after, #toggleAutoStart.on::after,
+#toggleEncryption.active::after, #toggleEncryption.enabled::after, #toggleEncryption.btn-primary::after, #toggleEncryption.on::after,
+#toggleGameBooster.active::after, #toggleGameBooster.enabled::after, #toggleGameBooster.btn-primary::after, #toggleGameBooster.on::after {
+    transform: translateX(20px);
+}
+
+/* Color swatches */
+.color-btn { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15); transition: transform 0.25s var(--ios-spring); }
+.color-btn:hover { transform: scale(1.15); }
+.color-btn:active { transform: scale(0.92); }
+
+/* ---------- Inputs ---------- */
+.modal input,
+.modal textarea,
+.add-account-name-group input,
+#gameSearchInput,
+#platformFilter {
+    background-color: rgba(118, 118, 128, 0.24) !important;   /* keeps the select arrow image */
+    border: none !important;
+    border-radius: 12px !important;
+    color: var(--text-main);
+    transition: box-shadow 0.2s ease;
+}
+
+.modal input:focus,
+.modal textarea:focus,
+.add-account-name-group input:focus,
+#gameSearchInput:focus,
+#platformFilter:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.5);
+    border: none;
+}
+
+#gameSearchInput { border-radius: 999px !important; }
+
+/* ---------- Modals: bottom-sheet feel ---------- */
+.modal-overlay {
+    background: rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(14px) saturate(120%);
+    -webkit-backdrop-filter: blur(14px) saturate(120%);
+}
+
+.modal-overlay.active .modal { animation: iosSheetIn 0.45s var(--ios-spring); }
+
+.modal {
+    background: rgba(44, 44, 46, 0.85);
+    backdrop-filter: blur(50px) saturate(180%);
+    -webkit-backdrop-filter: blur(50px) saturate(180%);
+    border: 0.5px solid rgba(255, 255, 255, 0.12);
+    border-radius: 28px;
+    padding: 1.6rem;
+    box-shadow: var(--shadow-flyout);
+}
+
+.modal h2 { text-align: center; font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; }
+
+.modal-actions { gap: 0.6rem; }
+.modal-actions .btn { flex: 1; padding: 0.75rem 1rem; border-radius: 14px; }
+
+.add-account-modal .platform-select-btn {
+    background: rgba(120, 120, 128, 0.24);
+    border: none;
+    color: var(--text-main);
+    border-radius: 12px;
+}
+.add-account-modal .platform-select-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border: none;
+}
+
+.add-modal-step-hint {
+    color: var(--primary);
+    background: rgba(10, 132, 255, 0.14);
+    border: none;
+    border-radius: 12px;
+}
+.add-modal-warn-text {
+    color: var(--warning);
+    background: rgba(255, 214, 10, 0.12);
+    border: none;
+    border-radius: 12px;
+}
+
+@keyframes iosSheetIn {
+    from { opacity: 0; transform: translateY(40px) scale(0.94); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---------- Toasts: notification banners ---------- */
+.toast {
+    background: rgba(44, 44, 46, 0.78);
+    backdrop-filter: blur(40px) saturate(180%);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border: 0.5px solid rgba(255, 255, 255, 0.12);
+    border-radius: 20px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    animation: iosToastIn 0.5s var(--ios-spring) forwards;
+}
+[dir="ltr"] .toast { border: 0.5px solid rgba(255, 255, 255, 0.12); }
+.toast-icon { border-radius: 10px; }
+.toast-success .toast-icon { background: var(--success); color: #fff; }
+.toast-error .toast-icon { background: var(--danger); color: #fff; }
+.toast-warning .toast-icon { background: var(--warning); color: #000; }
+.toast-info .toast-icon { background: var(--primary); color: #fff; }
+
+@keyframes iosToastIn {
+    from { opacity: 0; transform: translateY(-24px) scale(0.92); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---------- Misc widgets ---------- */
+.info-box { background: var(--bg-card); border: none; border-radius: var(--radius-md); }
+
+.status-dot.online { box-shadow: 0 0 8px var(--success); }
+
+/* progress bars -> iOS slim rounded */
+.perf-bar-container,
+#view-performance div[style*="height: 8px"],
+#view-performance div[style*="height: 6px"] {
+    background: rgba(120, 120, 128, 0.24) !important;
+    border-radius: 999px !important;
+}
+.perf-bar,
+#perfCpuBar, #perfRamBar, #perfGpuBar, #vramBar { border-radius: 999px; }
+
+.server-row { border-bottom: 0.5px solid var(--divider); }
+.server-status-badge { border-radius: 999px; }
+
+#freeGamesWidget {
+    border: none !important;
+    border-radius: var(--radius-xl) !important;
+    background: linear-gradient(145deg, rgba(48, 209, 88, 0.18) 0%, #1c1c1e 70%) !important;
+}
+#freeGamesList::-webkit-scrollbar-thumb { background: var(--success); }
+#freeGamesList::-webkit-scrollbar-track { background: transparent; }
+
+.free-game-card {
+    background: var(--bg-elevated);
+    border: none;
+    border-radius: 16px;
+    transition: transform 0.35s var(--ios-spring);
+}
+.free-game-card:hover { transform: translateY(-3px) scale(1.02); border: none; }
+.free-game-card img { border-bottom: none; }
+.free-game-card .badge { background: var(--success); border-radius: 999px; padding: 2px 8px; }
+
+.game-info-banner { border-radius: 28px 28px 0 0; }
+.game-info-banner::after { border-radius: 28px 28px 0 0; background: linear-gradient(to bottom, transparent 0%, rgba(44, 44, 46, 0.98) 100%); }
+.game-stat-card { background: rgba(118, 118, 128, 0.24); border: none; border-radius: 14px; }
+
+.booster-process-item { background: rgba(118, 118, 128, 0.2); border: none; border-radius: 12px; transition: transform 0.25s var(--ios-spring), background 0.2s ease; }
+.booster-process-item:hover { background: rgba(118, 118, 128, 0.32); }
+.booster-process-item:active { transform: scale(0.96); }
+
+/* Animations: springy entrances */
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+.account-card, .setting-row, .booster-card, .view-section { animation: fadeIn 0.45s var(--ios-spring); }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@media (max-width: 768px) {
+    .sidebar { width: 64px; margin: 8px; height: calc(100vh - 16px); }
+    .header-text h1 { font-size: 1.7rem; }
+}
+
+/* Toggle "on" detection via inner icon (Chromium :has) */
+#toggleAutoStart:has(.fa-toggle-on),
+#toggleEncryption:has(.fa-toggle-on),
+#toggleGameBooster:has(.fa-toggle-on) { background: var(--success); }
+#toggleAutoStart:has(.fa-toggle-on)::after,
+#toggleEncryption:has(.fa-toggle-on)::after,
+#toggleGameBooster:has(.fa-toggle-on)::after { transform: translateX(20px); }
+[dir="rtl"] #toggleAutoStart::after,
+[dir="rtl"] #toggleEncryption::after,
+[dir="rtl"] #toggleGameBooster::after { left: 2px; right: auto; }
+
+/* ---------- Bug-fix pass ---------- */
+
+/* JS writes inline background/border on the toggles and platform buttons;
+   !important is needed so the iOS look wins over those inline styles. */
+#toggleAutoStart,
+#toggleEncryption,
+#toggleGameBooster {
+    background: rgba(120, 120, 128, 0.32) !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: transparent !important;
+}
+
+#toggleAutoStart.active-acc-btn,
+#toggleAutoStart:has(.fa-toggle-on),
+#toggleEncryption.active-acc-btn,
+#toggleEncryption:has(.fa-toggle-on),
+#toggleGameBooster:has(.fa-rocket) {
+    background: var(--success) !important;
+}
+
+#toggleAutoStart.active-acc-btn::after,
+#toggleEncryption.active-acc-btn::after,
+#toggleGameBooster:has(.fa-rocket)::after {
+    transform: translateX(20px);
+}
+
+/* RTL: the knob must travel the other way (switch starts on the right) */
+[dir="rtl"] #toggleAutoStart::after,
+[dir="rtl"] #toggleEncryption::after,
+[dir="rtl"] #toggleGameBooster::after { left: auto; right: 2px; }
+
+[dir="rtl"] #toggleAutoStart.active-acc-btn::after,
+[dir="rtl"] #toggleAutoStart:has(.fa-toggle-on)::after,
+[dir="rtl"] #toggleEncryption.active-acc-btn::after,
+[dir="rtl"] #toggleEncryption:has(.fa-toggle-on)::after,
+[dir="rtl"] #toggleGameBooster:has(.fa-rocket)::after { transform: translateX(-20px); }
+
+/* spinner shown while the autostart state is loading */
+#toggleAutoStart:has(.fa-spin)::after { opacity: 0.6; }
+
+/* Platform picker in "add account" modal (JS sets inline border/background) */
+.add-account-modal .platform-select-btn {
+    border: none !important;
+    background: rgba(120, 120, 128, 0.24) !important;
+    color: var(--text-main);
+}
+.add-account-modal .platform-select-btn.active {
+    background: var(--primary) !important;
+    color: #fff;
+}
+
+/* Disabled buttons */
+.btn:disabled,
+.btn[disabled] { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+/* Segmented control: JS paints inactive labels muted and active ones in the accent color */
+.view-toggle-btn.active { color: #fff !important; }
+
+/* Context popups are created in JS with a translucent sidebar background and a
+   hard-coded rtl direction: make them readable and follow the UI language. */
+.dropdown-popup,
+.assign-popup {
+    background: rgba(44, 44, 46, 0.96) !important;
+    backdrop-filter: blur(40px) saturate(180%);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border: 0.5px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55) !important;
+    animation: iosSheetIn 0.3s var(--ios-spring);
+}
+html[dir="ltr"] .dropdown-popup,
+html[dir="ltr"] .assign-popup { direction: ltr !important; }
+
+/* popup menu rows keep the flat iOS list look (override the pill .btn) */
+.dropdown-popup .btn { border-radius: 10px !important; }
+
+/* =====================================================================
+   Compact accounts layout — tight, uniform tiles with a one-click switch
+   Scoped to Steam accounts (#accountsGrid) and other platforms' accounts.
+   ===================================================================== */
+#accountsGrid,
+.platform-accounts-grid {
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 0.5rem;
+}
+
+#accountsGrid .account-card,
+.platform-accounts-grid .account-card {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--radius-md);
+    min-height: 64px;
+    transform: none;
+}
+
+#accountsGrid .account-card:hover,
+.platform-accounts-grid .account-card:hover { transform: none; }
+
+/* Avatar */
+#accountsGrid .card-header,
+.platform-accounts-grid .card-header {
+    flex: 0 0 auto;
+    flex-direction: row;
+    margin: 0;
+    gap: 0;
+}
+#accountsGrid .profile-pic,
+.platform-accounts-grid .profile-pic {
+    width: 44px;
+    height: 44px;
+    font-size: 1.1rem;
+    box-shadow: none;
+}
+.platform-accounts-grid .profile-pic i { font-size: 1.25rem !important; }
+
+/* Name + details */
+#accountsGrid .card-body,
+.platform-accounts-grid .card-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    text-align: start;
+}
+#accountsGrid .card-body h3,
+.platform-accounts-grid .card-body h3 {
+    font-size: 0.95rem;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#accountsGrid .steam-id,
+.platform-accounts-grid .steam-id {
+    font-size: 0.75rem;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#accountsGrid .card-stats {
+    justify-content: flex-start !important;
+    margin-top: 0.25rem !important;
+    gap: 0.3rem !important;
+}
+#accountsGrid .stat-pill { font-size: 0.7rem; padding: 0.1rem 0.45rem; }
+#accountsGrid .card-login-hint,
+.platform-accounts-grid .card-login-hint { display: none; }
+
+/* Actions: switch button + menu on the end side */
+#accountsGrid .card-actions,
+.platform-accounts-grid .card-actions {
+    flex: 0 0 auto;
+    gap: 0.25rem;
+}
+#accountsGrid .card-actions .btn,
+.platform-accounts-grid .card-actions .btn {
+    width: auto;
+    padding: 0.45rem 0.85rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    border-radius: 999px;
+}
+#accountsGrid .btn-switch-acc,
+.platform-accounts-grid .btn-switch-acc {
+    background: rgba(10, 132, 255, 0.16);
+    border: none;
+    color: var(--primary);
+}
+#accountsGrid .btn-switch-acc:hover,
+.platform-accounts-grid .btn-switch-acc:hover {
+    background: var(--primary);
+    color: #fff;
+}
+#accountsGrid .btn-login-acc,
+.platform-accounts-grid .btn-login-acc { color: #fff; box-shadow: none; }
+#accountsGrid .btn-switch.disabled,
+.platform-accounts-grid .btn-switch.disabled {
+    background: rgba(48, 209, 88, 0.16);
+    color: var(--success);
+    border: none;
+    opacity: 1;
+}
+
+/* "Logged in" badge becomes a small dot on the avatar */
+.platform-accounts-grid .account-status {
+    top: auto;
+    bottom: 0;
+    right: 0;
+    width: 12px;
+    height: 12px;
+    padding: 0;
+    font-size: 0;
+    border: 2px solid var(--bg-card);
+    border-radius: 50%;
+}
+
+/* Notes button should not cover the avatar */
+#accountsGrid .notes-btn { top: -4px !important; left: -4px !important; width: 22px !important; height: 22px !important; }
+
+/* Pick / other states stay subtle in the compact layout */
+#accountsGrid .account-card--other,
+.platform-accounts-grid .account-card--other { opacity: 1; }
+
+/* List view = single column of the same compact tiles */
+#accountsGrid.list-view,
+.platform-accounts-grid.list-view {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.5rem;
+    background: none;
+    overflow: visible;
+    border-radius: 0;
+}
+#accountsGrid.list-view .account-card,
+.platform-accounts-grid.list-view .account-card {
+    border-radius: var(--radius-md);
+    padding: 0.6rem 0.75rem;
+}
+
+/* Compact "No active account" (.session-hero--idle) bar */
+.session-hero--idle,
+.session-hero--idle.session-hero--compact {
+    padding: 0.6rem 0.9rem;
+    border-radius: var(--radius-md);
+    text-align: start;
+}
+
+.session-hero--idle .session-hero-content {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: nowrap;
+}
+
+.session-hero--idle .session-hero-icon-wrap {
+    width: 38px;
+    height: 38px;
+    font-size: 1.15rem;
+    margin-bottom: 0;
+    flex-shrink: 0;
+}
+
+.session-hero--idle .session-hero-info {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.session-hero--idle .session-hero-info h2 {
+    font-size: 0.95rem;
+    margin: 0;
+}
+
+.session-hero--idle .session-hero-info p {
+    font-size: 0.78rem !important;
+    margin: 0 !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100% !important;
+}
+
+.session-hero--idle .session-badge {
+    margin-bottom: 0;
+    font-size: 0.7rem;
+    padding: 0.15rem 0.5rem;
+}
+
+.session-hero--idle .session-hero-actions {
+    width: auto;
+    margin-top: 0;
+    justify-content: flex-end;
+    flex-shrink: 0;
+}
+
+.session-hero--idle .session-hero-actions .btn {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.8rem;
+}

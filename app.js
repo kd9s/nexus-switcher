@@ -27,7 +27,9 @@ const PLATFORM_META = {
         else exec('start origin2://');
     }},
     ubisoft: { name: 'Ubisoft Connect', icon: 'fa-solid fa-u', color: '#0070ff', launch: () => exec('start uplay://') },
-    battlenet: { name: 'Battle.net', icon: 'fa-brands fa-battle-net', color: '#00a4e4', launch: () => exec('start battlenet://') }
+    battlenet: { name: 'Battle.net', icon: 'fa-brands fa-battle-net', color: '#00a4e4', launch: () => exec('start battlenet://') },
+    discord: { name: 'Discord', icon: 'fa-brands fa-discord', color: '#5865F2', launch: () => ipcRenderer.invoke('launch-platform', 'discord') },
+    discord_canary: { name: 'Discord Canary', icon: 'fa-brands fa-discord', color: '#eab308', launch: () => ipcRenderer.invoke('launch-platform', 'discord_canary') }
 };
 let customCovers = {};
 let coversFile = '';
@@ -206,18 +208,22 @@ const appInitPromise = initDataStorage();
 
 function saveGameAccounts() {
     if (gameAccountsFile) writeEncryptedJson(gameAccountsFile, gameAccounts);
+    scheduleAutoBackup();
 }
 
 function saveAccountNotes() {
     if (accountNotesFile) writeEncryptedJson(accountNotesFile, accountNotes);
+    scheduleAutoBackup();
 }
 
 function savePlaytime() {
     if (playtimeFile) writeEncryptedJson(playtimeFile, playtimeData);
+    scheduleAutoBackup();
 }
 
 function saveCustomCovers() {
     if (coversFile) writeEncryptedJson(coversFile, customCovers);
+    scheduleAutoBackup();
 }
 
 // ===== Playtime Tracking =====
@@ -697,11 +703,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Backup Logic
     const btnBackup = document.getElementById('btnBackup');
     const btnRestore = document.getElementById('btnRestore');
+    const btnOpenBackupFolder = document.getElementById('btnOpenBackupFolder');
     const backupStatus = document.getElementById('backupStatus');
+
+    if (btnOpenBackupFolder) {
+        btnOpenBackupFolder.addEventListener('click', () => {
+            const backupDir = path.join(os.homedir(), 'Documents', 'NexusSteamBackup');
+            try {
+                if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+                exec(`explorer "${backupDir}"`);
+            } catch (e) {
+                console.error(e);
+            }
+        });
+    }
 
     if (btnBackup) {
         btnBackup.addEventListener('click', async () => {
-            if (!steamPath) return;
             btnBackup.disabled = true;
             btnBackup.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('backup.backing_up')}`;
             const setStatus = (text, color) => {
@@ -712,17 +730,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             setStatus(t('backup.steam_copying'));
             
             try {
-                const backupDir = path.join(os.homedir(), 'Documents', 'NexusSteamBackup');
-                if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
-                
-                const configCopied = await copyTreeBestEffort(path.join(steamPath, 'config'), path.join(backupDir, 'config'));
-                const userCopied = await copyTreeBestEffort(path.join(steamPath, 'userdata'), path.join(backupDir, 'userdata'));
-                if (!configCopied && !userCopied) throw new Error('nothing copied');
-                
+                await runAutoBackup({ includeSteam: true, forceSteam: true });
                 setStatus(t('backup.steam_success'), 'var(--success)');
+                showToast(t('toast.backup_success'), 'success', { title: t('backup.title') });
             } catch (err) {
                 console.error(err);
                 setStatus(t('backup.error'), 'var(--danger)');
+                showToast(t('toast.backup_failed'), 'error');
             } finally {
                 btnBackup.disabled = false;
                 btnBackup.innerHTML = `<i class="fa-solid fa-copy"></i> <span data-i18n="backup.steam_backup_btn">${t('backup.steam_backup_btn')}</span>`;
@@ -732,7 +746,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (btnRestore) {
         btnRestore.addEventListener('click', async () => {
-            if (!steamPath) return;
             const backupDir = path.join(os.homedir(), 'Documents', 'NexusSteamBackup');
             const setStatus = (text, color) => {
                 if (!backupStatus) return;
@@ -750,15 +763,22 @@ document.addEventListener('DOMContentLoaded', async () => {
             
             const restoreBtnHtml = `<i class="fa-solid fa-rotate-left"></i> <span data-i18n="backup.steam_restore_btn">${t('backup.steam_restore_btn')}</span>`;
             try {
-                await new Promise((resolve) => {
-                    exec('taskkill /F /IM steam.exe /IM steamwebhelper.exe /T', () => resolve());
-                });
-                const configCopied = await copyTreeBestEffort(path.join(backupDir, 'config'), path.join(steamPath, 'config'));
-                const userCopied = await copyTreeBestEffort(path.join(backupDir, 'userdata'), path.join(steamPath, 'userdata'));
-                if (!configCopied && !userCopied) throw new Error('nothing copied');
+                let steamRestored = false;
+                if (steamPath) {
+                    await new Promise((resolve) => {
+                        exec('taskkill /F /IM steam.exe /IM steamwebhelper.exe /T', () => resolve());
+                    });
+                    const configCopied = await copyTreeBestEffort(path.join(backupDir, 'config'), path.join(steamPath, 'config'));
+                    const userCopied = await copyTreeBestEffort(path.join(backupDir, 'userdata'), path.join(steamPath, 'userdata'));
+                    steamRestored = !!(configCopied || userCopied);
+                }
+                const appRestored = restoreAppAutoBackup(backupDir);
+                if (!steamRestored && !appRestored) throw new Error('nothing restored');
 
                 setStatus(t('backup.steam_restore_success'), 'var(--success)');
-                loadSteamAccounts();
+                showToast(t('toast.restore_success'), 'success');
+                await loadSteamAccounts();
+                if (typeof renderPlatformAccountsSections === 'function') await renderPlatformAccountsSections();
             } catch (err) {
                 console.error(err);
                 setStatus(t('backup.error'), 'var(--danger)');
@@ -837,7 +857,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const active = b.getAttribute('data-plat') === plat;
             b.classList.toggle('active', active);
             b.style.borderColor = active ? 'var(--primary)' : 'var(--border)';
-            b.style.background = active ? 'rgba(96, 205, 255, 0.1)' : 'transparent';
+            b.style.background = '';
         });
         const isSteam = plat === 'steam';
         if (steamAddInstructions) steamAddInstructions.style.display = isSteam ? 'block' : 'none';
@@ -969,10 +989,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const res = await ipcRenderer.invoke('save-platform-session', selectedAddPlatform, accName);
                 if (res && res.success) {
                     mergePlatformAccountList(selectedAddPlatform, [accName]);
-                    const saveMsg = selectedAddPlatform === 'epic'
-                        ? t('platform.epic_save_hint')
-                        : t('toast.session_saved');
-                    showToast(saveMsg, 'success', { duration: selectedAddPlatform === 'epic' ? 6000 : 3500 });
+                    if (res.needsNewLogin) {
+                        const msg = currentLang === 'ar'
+                            ? `تم فتح ديسكورد على شاشة الدخول — سجّل دخولك بحساب (${accName}) وسيحفظ تلقائياً!`
+                            : `Discord opened on login screen — sign in to (${accName}) and it will auto-save!`;
+                        showToast(msg, 'info', { duration: 7000 });
+                    } else {
+                        const saveMsg = selectedAddPlatform === 'epic'
+                            ? t('platform.epic_save_hint')
+                            : t('toast.session_saved');
+                        showToast(saveMsg, 'success', { duration: selectedAddPlatform === 'epic' ? 6000 : 3500 });
+                    }
                     saved = true;
                     await loadSteamAccounts();
                     if (typeof renderPlatformAccountsSections === 'function') await renderPlatformAccountsSections();
@@ -1038,7 +1065,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const matchPlatform = platform === 'all' || cardPlatform === platform;
             
             if (matchName && matchPlatform) {
-                card.style.display = 'block';
+                card.style.display = ''; // keep CSS display (flex in list view)
             } else {
                 card.style.display = 'none';
             }
@@ -1053,6 +1080,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const root = document.documentElement;
     
     // Load saved theme
+    // Migrate swatch colors saved by the old Fluent palette to the iOS palette
+    const LEGACY_THEME_COLORS = { '#60cdff': '#0a84ff', '#6ccb5f': '#30d158', '#ff99a4': '#ff375f', '#b794f6': '#bf5af2', '#fce100': '#ff9f0a' };
+    const storedColor = localStorage.getItem('nexus_theme_color');
+    if (storedColor && LEGACY_THEME_COLORS[storedColor]) {
+        localStorage.setItem('nexus_theme_color', LEGACY_THEME_COLORS[storedColor]);
+    }
     const savedColor = localStorage.getItem('nexus_theme_color');
     if (savedColor) {
         root.style.setProperty('--primary', savedColor);
@@ -1229,6 +1262,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     await loadSteamAccounts();
     await renderPlatformAccountsSections();
+
+    // Run automatic backup after initial load and every 30 minutes
+    updateAutoBackupLastTimeUI();
+    setTimeout(() => runAutoBackup({ includeSteam: true }).catch(() => {}), 4000);
+    setInterval(() => runAutoBackup({ includeSteam: true }).catch(() => {}), 30 * 60 * 1000);
 });
 
 // NOTE: Automatic polling removed by request. Use refreshAccountsBtn for manual refresh.
@@ -1356,6 +1394,7 @@ function saveSteamAccountsCatalog() {
     if (steamCatalogFile) {
         writeEncryptedJson(steamCatalogFile, steamAccountsCatalog);
     }
+    scheduleAutoBackup();
 }
 
 function persistCatalogFromUsers(users) {
@@ -1410,6 +1449,7 @@ function snapshotSteamAccountsBeforeSwitch() {
         const content = readTextFile(vdfPath);
         persistCatalogFromUsers(parseLoginUsersFromVdf(content));
     } catch (e) {}
+    runAutoBackup({ includeSteam: false }).catch(() => {});
 }
 
 async function reloadAccountsAfterSwitch() {
@@ -1615,7 +1655,12 @@ function createAccountCard(steamId, user, { hasActiveSession, isCurrent, pickMod
     return card;
 }
 
+// Each render bumps this; an older render that resumes after an await sees a
+// newer number and bails out, so overlapping renders can't append duplicate cards.
+let _accountsRenderSeq = 0;
+
 async function renderAccountsGrid(users) {
+    const renderSeq = ++_accountsRenderSeq;
     const grid = document.getElementById('accountsGrid');
     if (!grid) return;
     const heroEl = document.getElementById('accountsHero');
@@ -1654,6 +1699,7 @@ async function renderAccountsGrid(users) {
     }
 
     const session = await getActiveSteamSession(users);
+    if (renderSeq !== _accountsRenderSeq) return; // superseded by a newer render
     const hasActiveSession = session.active && session.accountName;
 
     renderSessionHero(heroEl, session, users, hasActiveSession, steamIds.length);
@@ -2371,6 +2417,7 @@ function getPlatformName(platform) {
 
 // Steam Status Checker
 function checkSteamStatus() {
+    if (document.hidden) return; // don't spawn tasklist while the window is hidden in the tray
     exec('tasklist /FI "IMAGENAME eq steam.exe" /NH', (err, stdout) => {
         const isRunning = stdout && stdout.toLowerCase().includes('steam.exe');
         const statusDot = document.getElementById('steamStatusDot');
@@ -2450,7 +2497,21 @@ function openNotesModal(steamId, personaName) {
 // ===========================================
 let performanceMonitorInterval = null;
 
+let _perfUpdating = false;
+
 async function updatePerformanceUI() {
+    // get-gpu-stats can take several seconds (PowerShell counters); without this
+    // guard a 2s interval stacked up overlapping slow processes.
+    if (_perfUpdating) return;
+    _perfUpdating = true;
+    try {
+        await updatePerformanceUIInner();
+    } finally {
+        _perfUpdating = false;
+    }
+}
+
+async function updatePerformanceUIInner() {
     let stats;
     let gpu;
     try {
@@ -2617,7 +2678,7 @@ function renderFreeGames(games) {
         const card = document.createElement('div');
         card.className = 'free-game-card';
         card.innerHTML = `
-            <img src="${thumb}" alt="${title}" onerror="this.src='https://via.placeholder.com/180x100/1e1e1e/888888?text=No+Image'">
+            <img src="${thumb}" alt="${title}" onerror="this.onerror=null; this.style.visibility='hidden';">
             <div class="info">
                 <div class="title" title="${title}">${title}</div>
                 <div class="platform">
@@ -2636,20 +2697,43 @@ function renderFreeGames(games) {
 }
 
 // ===========================================
-// ===== Backup / Import / Export =====
+// ===== Automatic Backup =====
 // ===========================================
-async function exportFullBackup() {
-    const status = document.getElementById('backupStatus');
-    if (status) status.innerText = t('backup.backing_up');
-    
-    const result = await ipcRenderer.invoke('export-backup');
-    if (!result.success) {
-        if (status && !result.canceled) status.innerText = t('backup.error');
+let _autoBackupTimer = null;
+let _autoBackupRunning = false;
+
+function updateAutoBackupLastTimeUI() {
+    const el = document.getElementById('autoBackupLastTime');
+    if (!el) return;
+    const ts = Number(localStorage.getItem('nexus_last_auto_backup') || 0);
+    if (!ts) {
+        el.textContent = '';
         return;
     }
-    
+    const timeStr = new Date(ts).toLocaleTimeString(currentLang === 'ar' ? 'ar-SA' : 'en-US', {
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+    el.textContent = `${currentLang === 'ar' ? 'آخر نسخ تلقائي:' : 'Last auto-backup:'} ${timeStr}`;
+}
+
+function scheduleAutoBackup() {
+    if (_autoBackupTimer) clearTimeout(_autoBackupTimer);
+    _autoBackupTimer = setTimeout(() => {
+        _autoBackupTimer = null;
+        runAutoBackup({ includeSteam: false }).catch(() => {});
+    }, 2000);
+}
+
+async function runAutoBackup({ includeSteam = false, forceSteam = false } = {}) {
+    if (_autoBackupRunning) return;
+    _autoBackupRunning = true;
     try {
-        const backup = {
+        const backupDir = path.join(os.homedir(), 'Documents', 'NexusSteamBackup');
+        if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+
+        // 1. Always save app data + catalogs snapshot
+        const backupPayload = {
             version: '1.0',
             timestamp: new Date().toISOString(),
             data: {
@@ -2669,38 +2753,57 @@ async function exportFullBackup() {
                 }
             }
         };
-        fs.writeFileSync(result.filePath, JSON.stringify(backup, null, 2), 'utf-8');
-        if (status) {
-            status.innerHTML = `<span style="color: var(--success);"><i class="fa-solid fa-circle-check"></i> ${t('backup.success')}</span>`;
+        fs.writeFileSync(
+            path.join(backupDir, 'nexus-auto-backup.json'),
+            JSON.stringify(backupPayload, null, 2),
+            'utf-8'
+        );
+
+        // 2. Always mirror loginusers.vdf & config.vdf quickly if Steam path is known
+        if (steamPath) {
+            const cfgDest = path.join(backupDir, 'config');
+            if (!fs.existsSync(cfgDest)) fs.mkdirSync(cfgDest, { recursive: true });
+            for (const f of ['loginusers.vdf', 'config.vdf']) {
+                const srcFile = path.join(steamPath, 'config', f);
+                if (fs.existsSync(srcFile)) {
+                    try { fs.copyFileSync(srcFile, path.join(cfgDest, f)); } catch (e) {}
+                }
+            }
         }
-        showToast(t('toast.backup_success'), 'success', { title: t('backup.title') });
-    } catch(e) {
-        console.error(e);
-        if (status) status.innerText = t('backup.error');
-        showToast(t('toast.backup_failed'), 'error');
+
+        // 3. Full Steam config + userdata backup (throttled to every 30m unless forced)
+        if (steamPath && (includeSteam || forceSteam)) {
+            const lastFull = Number(localStorage.getItem('nexus_last_steam_full_backup') || 0);
+            const now = Date.now();
+            if (forceSteam || (now - lastFull) > 30 * 60 * 1000) {
+                const configCopied = await copyTreeBestEffort(path.join(steamPath, 'config'), path.join(backupDir, 'config'));
+                const userCopied = await copyTreeBestEffort(path.join(steamPath, 'userdata'), path.join(backupDir, 'userdata'));
+                if (configCopied || userCopied) {
+                    localStorage.setItem('nexus_last_steam_full_backup', String(now));
+                } else if (forceSteam) {
+                    throw new Error('nothing copied');
+                }
+            }
+        }
+
+        localStorage.setItem('nexus_last_auto_backup', String(Date.now()));
+        updateAutoBackupLastTimeUI();
+    } finally {
+        _autoBackupRunning = false;
     }
 }
 
-async function importFullBackup() {
-    const status = document.getElementById('backupStatus');
-    const result = await ipcRenderer.invoke('import-backup');
-    if (!result.success) return;
-    
-    if (status) status.innerText = t('backup.restoring');
-    
+function restoreAppAutoBackup(backupDir) {
+    const autoFile = path.join(backupDir, 'nexus-auto-backup.json');
+    if (!fs.existsSync(autoFile)) return false;
     try {
-        const content = fs.readFileSync(result.filePath, 'utf-8');
-        const backup = JSON.parse(content);
-        if (!backup.data) throw new Error('Invalid backup format');
-        
+        const backup = JSON.parse(fs.readFileSync(autoFile, 'utf-8'));
+        if (!backup || !isPlainObject(backup.data)) return false;
         const d = backup.data;
         if (isPlainObject(d.gameAccounts)) { gameAccounts = d.gameAccounts; saveGameAccounts(); }
         if (isPlainObject(d.accountNotes)) { accountNotes = d.accountNotes; saveAccountNotes(); }
         if (isPlainObject(d.playtimeData)) { playtimeData = d.playtimeData; savePlaytime(); }
-        if (isPlainObject(d.customCovers)) {
-            customCovers = d.customCovers;
-            saveCustomCovers();
-        }
+        if (isPlainObject(d.customCovers)) { customCovers = d.customCovers; saveCustomCovers(); }
         if (isPlainObject(d.steamAccounts)) {
             steamAccountsCatalog = normalizeSteamUsers(d.steamAccounts);
             saveSteamAccountsCatalog();
@@ -2709,27 +2812,10 @@ async function importFullBackup() {
             platformAccountsCatalog = d.platformAccounts;
             savePlatformAccountsCatalog();
         }
-        if (isPlainObject(d.settings)) {
-            if (d.settings.lang === 'ar' || d.settings.lang === 'en') localStorage.setItem('nexus_lang', d.settings.lang);
-            if (typeof d.settings.encryption === 'boolean') localStorage.setItem('nexus_encryption', d.settings.encryption);
-            if (typeof d.settings.booster === 'boolean') localStorage.setItem('nexus_game_booster', d.settings.booster);
-            if (Array.isArray(d.settings.boosterProcesses)) {
-                boosterProcesses = d.settings.boosterProcesses.filter(p => p && typeof p.name === 'string');
-                localStorage.setItem('nexus_booster_processes', JSON.stringify(boosterProcesses));
-            }
-            if (d.settings.viewMode === 'grid' || d.settings.viewMode === 'list') localStorage.setItem('nexus_view_mode', d.settings.viewMode);
-            if (typeof d.settings.themeColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(d.settings.themeColor)) {
-                localStorage.setItem('nexus_theme_color', d.settings.themeColor);
-            }
-        }
-        
-        if (status) status.innerHTML = `<span style="color: var(--success);"><i class="fa-solid fa-circle-check"></i> ${t('backup.success')}</span>`;
-        showToast(t('toast.restore_success'), 'success');
-        setTimeout(() => location.reload(), 1500);
-    } catch(e) {
-        console.error(e);
-        if (status) status.innerText = t('backup.error');
-        showToast(t('backup.error'), 'error');
+        return true;
+    } catch (e) {
+        console.error('restoreAppAutoBackup', e);
+        return false;
     }
 }
 
@@ -2784,6 +2870,7 @@ window.addEventListener('DOMContentLoaded', async () => {
                 if (typeof loadSteamAccounts === 'function') loadSteamAccounts();
                 if (typeof loadInstalledGames === 'function') loadInstalledGames();
                 if (typeof renderPlatformAccountsSections === 'function') renderPlatformAccountsSections();
+                if (typeof updateAutoBackupLastTimeUI === 'function') updateAutoBackupLastTimeUI();
             }, 100);
         });
     });
@@ -2845,13 +2932,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (refreshServerBtn) {
         refreshServerBtn.addEventListener('click', () => renderServerStatusWidget());
     }
-    
-    // Backup/Restore buttons
-    const exportBtn = document.getElementById('btnExportBackup');
-    if (exportBtn) exportBtn.addEventListener('click', exportFullBackup);
-    
-    const importBtn = document.getElementById('btnImportBackup');
-    if (importBtn) importBtn.addEventListener('click', importFullBackup);
     
     // Show app version (sidebar + About section)
     ipcRenderer.invoke('app-version').then(v => {
@@ -3172,7 +3252,7 @@ function openGameInfoModal(gameId, gameName, platform = 'steam', bannerUrl = nul
                 </div>
                 <div class="game-stat-card">
                     <div class="label"><i class="fa-solid fa-fingerprint"></i> ID</div>
-                    <div class="value small">${gameId}</div>
+                    <div class="value small">${escapeHtml(gameId)}</div>
                 </div>
             </div>
             
@@ -3218,6 +3298,7 @@ window.openGameInfoModal = openGameInfoModal;
 
 function savePlatformAccountsCatalog() {
     if (platformCatalogFile) writeEncryptedJson(platformCatalogFile, platformAccountsCatalog);
+    scheduleAutoBackup();
 }
 
 function mergePlatformAccountList(platform, diskAccounts) {
@@ -3255,6 +3336,41 @@ function isSafeAccountName(name) {
 function launchPlatformApp(platform) {
     const meta = PLATFORM_META[platform];
     if (meta && meta.launch) meta.launch();
+}
+
+// window.prompt() is not supported in Electron (it throws), so rename used to
+// fail silently. This is an in-app replacement that resolves with the entered
+// text, or null when cancelled.
+function askText(message, defaultValue = '') {
+    return new Promise((resolve) => {
+        document.getElementById('askTextOverlay')?.remove();
+        const overlay = document.createElement('div');
+        overlay.id = 'askTextOverlay';
+        overlay.className = 'modal-overlay active';
+        overlay.style.zIndex = '100001';
+        overlay.innerHTML = `
+            <div class="modal" style="max-width: 420px;">
+                <h2>${escapeHtml(message)}</h2>
+                <div class="form-group">
+                    <input type="text" id="askTextInput" autocomplete="off" spellcheck="false" value="${escapeHtml(defaultValue)}">
+                </div>
+                <div class="modal-actions">
+                    <button class="btn" id="askTextCancel" type="button">${escapeHtml(t('modal.close'))}</button>
+                    <button class="btn btn-primary" id="askTextOk" type="button">${escapeHtml(t('modal.ok'))}</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        const input = overlay.querySelector('#askTextInput');
+        const finish = (value) => { overlay.remove(); resolve(value); };
+        overlay.querySelector('#askTextOk').addEventListener('click', () => finish(input.value));
+        overlay.querySelector('#askTextCancel').addEventListener('click', () => finish(null));
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) finish(null); });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') finish(input.value);
+            else if (e.key === 'Escape') finish(null);
+        });
+        setTimeout(() => { input.focus(); input.select(); }, 50);
+    });
 }
 
 function createPlatformAccountCard(platform, accName, meta, hasActiveSession, isCurrent) {
@@ -3364,10 +3480,17 @@ function bindPlatformAccountActions(sectionEl) {
                 const res = await ipcRenderer.invoke('switch-platform-session', platform, accName);
                 if (res && res.success) {
                     await ipcRenderer.invoke('set-platform-active-state', platform, accName);
-                    const waitMsg = platform === 'epic'
-                        ? t('toast.epic_opening')
-                        : `${t('toast.account_switched')}: ${accName}`;
-                    showToast(waitMsg, 'success', { duration: platform === 'epic' ? 5000 : 3500 });
+                    if (res.needsNewLogin) {
+                        const msg = currentLang === 'ar'
+                            ? `تم فتح ديسكورد لتسجيل الدخول بحساب (${accName}) لأول مرة — سجّل دخولك وسيحفظ تلقائياً!`
+                            : `Discord opened to sign in to (${accName}) — sign in once and it will auto-save!`;
+                        showToast(msg, 'info', { duration: 7000 });
+                    } else {
+                        const waitMsg = platform === 'epic'
+                            ? t('toast.epic_opening')
+                            : `${t('toast.account_switched')}: ${accName}`;
+                        showToast(waitMsg, 'success', { duration: platform === 'epic' ? 5000 : 3500 });
+                    }
                     if (!res.launched) launchPlatformApp(platform);
                     const delays = platform === 'epic' ? [3000, 6000, 12000] : [1500, 4000, 8000];
                     for (const ms of delays) {
@@ -3417,7 +3540,7 @@ function bindPlatformAccountActions(sectionEl) {
             });
 
             popup.querySelector('.rename-platform-btn')?.addEventListener('click', async () => {
-                const newName = (prompt(t('account.rename_prompt'), accName) || '').trim();
+                const newName = ((await askText(t('account.rename_prompt'), accName)) || '').trim();
                 if (!newName || newName === accName) return;
                 if (!isSafeAccountName(newName)) {
                     showToast(t('modal.invalid_name'), 'warning');
@@ -3473,8 +3596,9 @@ async function renderPlatformAccountsSections() {
 
     try {
         const sessions = await ipcRenderer.invoke('get-platform-sessions');
-        container.innerHTML = '';
-
+        // Build off-DOM and swap at the end: the awaits below let two overlapping
+        // renders interleave, which used to leave duplicated platform sections.
+        const builtSections = [];
         for (const platform of Object.keys(PLATFORM_META)) {
             const meta = PLATFORM_META[platform];
             const diskAccounts = sessions[platform] || [];
@@ -3525,7 +3649,7 @@ async function renderPlatformAccountsSections() {
                 grid.appendChild(createPlatformAccountCard(platform, accName, meta, hasActiveSession, isCurrent));
             });
 
-            container.appendChild(section);
+            builtSections.push(section);
             section.querySelector('.platform-save-session-btn')?.addEventListener('click', () => {
                 if (typeof window.openAddAccountModal === 'function') {
                     window.openAddAccountModal(platform);
@@ -3533,6 +3657,7 @@ async function renderPlatformAccountsSections() {
             });
             bindPlatformAccountActions(section);
         }
+        container.replaceChildren(...builtSections);
     } catch (e) {
         console.error('Error rendering platform accounts:', e);
     }
