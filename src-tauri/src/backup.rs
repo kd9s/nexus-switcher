@@ -1,5 +1,6 @@
 use crate::steam::find_steam_path;
 use crate::storage::{backup_root_dir, copy_tree_safe, hidden_cmd};
+use chrono::Utc;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
@@ -106,6 +107,77 @@ pub async fn restore_backup() -> Value {
             "success": true,
             "steamRestored": steam_restored,
             "appBackupData": app_backup_data
+        })
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }))
+}
+
+/// Exports all app settings, catalogs, notes, playtime, and covers into a single portable JSON file.
+#[tauri::command]
+pub async fn export_backup_file(payload: Value) -> Value {
+    tauri::async_runtime::spawn_blocking(move || {
+        let date_tag = Utc::now().format("%Y-%m-%d").to_string();
+        let default_name = format!("nexus-switcher-backup-{}.json", date_tag);
+        let Some(dest) = rfd::FileDialog::new()
+            .set_file_name(&default_name)
+            .add_filter("Nexus Backup (*.json)", &["json"])
+            .save_file()
+        else {
+            return json!({ "success": false, "cancelled": true });
+        };
+
+        let bundle = json!({
+            "format": "nexus-switcher-portable-backup",
+            "version": "2.0",
+            "appVersion": env!("CARGO_PKG_VERSION"),
+            "exportedAt": Utc::now().to_rfc3339(),
+            "data": payload.get("data").cloned().unwrap_or(payload)
+        });
+
+        let json_str = match serde_json::to_string_pretty(&bundle) {
+            Ok(s) => s,
+            Err(e) => return json!({ "success": false, "error": e.to_string() }),
+        };
+
+        match fs::write(&dest, json_str) {
+            Ok(_) => json!({ "success": true, "path": dest.to_string_lossy() }),
+            Err(e) => json!({ "success": false, "error": e.to_string() }),
+        }
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }))
+}
+
+/// Opens a native file picker to import a single-file portable backup JSON.
+#[tauri::command]
+pub async fn import_backup_file() -> Value {
+    tauri::async_runtime::spawn_blocking(|| {
+        let Some(src) = rfd::FileDialog::new()
+            .add_filter("Nexus Backup (*.json)", &["json"])
+            .pick_file()
+        else {
+            return json!({ "success": false, "cancelled": true });
+        };
+
+        let raw = match fs::read_to_string(&src) {
+            Ok(s) => s,
+            Err(e) => return json!({ "success": false, "error": e.to_string() }),
+        };
+
+        let parsed: Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => return json!({ "success": false, "error": format!("Invalid JSON: {}", e) }),
+        };
+
+        let Some(data) = parsed.get("data").filter(|d| d.is_object()).cloned() else {
+            return json!({ "success": false, "error": "Invalid backup format: missing data object" });
+        };
+
+        json!({
+            "success": true,
+            "path": src.to_string_lossy(),
+            "data": data
         })
     })
     .await

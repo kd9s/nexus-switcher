@@ -2443,3 +2443,182 @@ html[dir="ltr"] .assign-popup { direction: ltr !important; }
     padding: 0.35rem 0.75rem;
     font-size: 0.8rem;
 }
+
+/* Accounts Search Toolbar */
+.accounts-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.accounts-search-box {
+    position: relative;
+    flex: 1;
+    max-width: 420px;
+    display: flex;
+    align-items: center;
+}
+
+.accounts-search-box > i {
+    position: absolute;
+    inset-inline-start: 0.85rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    pointer-events: none;
+}
+
+.accounts-search-box input {
+    width: 100%;
+    padding: 0.55rem 2.25rem;
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.88rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.accounts-search-box input:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.18);
+}
+
+.accounts-search-clear {
+    position: absolute;
+    inset-inline-end: 0.5rem;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.accounts-search-clear:hover {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.08);
+}
+
+/* Steam Launch Mode Pills */
+.steam-launch-modes {
+    margin-inline-start: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+}
+
+.steam-mode-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    margin-inline-end: 0.2rem;
+}
+
+.steam-mode-btn {
+    padding: 0.22rem 0.6rem;
+    font-size: 0.75rem;
+    font-family: inherit;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.steam-mode-btn:hover {
+    color: var(--text-main);
+    border-color: var(--border-strong);
+}
+
+.steam-mode-btn.active {
+    background: rgba(10, 132, 255, 0.18);
+    border-color: var(--primary);
+    color: var(--text-main);
+    font-weight: 600;
+}
+
+/* In-App Confirm Modal & Danger Button */
+.confirm-modal-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.confirm-modal-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+    background: rgba(10, 132, 255, 0.15);
+    color: var(--primary);
+}
+
+.confirm-modal-icon--danger {
+    background: rgba(255, 69, 58, 0.15);
+    color: var(--danger);
+}
+
+.confirm-modal-message {
+    color: var(--text-muted);
+    font-size: 0.92rem;
+    line-height: 1.6;
+    margin: 0 0 1.25rem;
+}
+
+.btn-danger {
+    background: var(--danger);
+    color: #fff;
+    border-color: var(--danger);
+}
+
+.btn-danger:hover {
+    filter: brightness(1.1);
+}
+
+/* In-App Update Progress Bar */
+.update-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.65rem;
+}
+
+.update-progress-wrap {
+    margin-top: 0.65rem;
+}
+
+.update-progress-track {
+    width: 100%;
+    height: 7px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 0.35rem;
+}
+
+.update-progress-bar {
+    width: 0%;
+    height: 100%;
+    background: var(--success);
+    transition: width 0.2s ease;
+}
+
+.update-progress-text {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}

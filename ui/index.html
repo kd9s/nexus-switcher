@@ -85,17 +85,37 @@
             <div class="content-area">
                 <!-- Accounts View -->
                 <div id="view-accounts" class="view-section active">
+                    <div class="accounts-toolbar">
+                        <div class="accounts-search-box">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="accountSearchInput" data-i18n-placeholder="account.search_placeholder" placeholder="ابحث عن حساب أو منصة..." autocomplete="off" spellcheck="false">
+                            <button type="button" id="clearAccountSearchBtn" class="accounts-search-clear" style="display: none;" aria-label="clear">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
                     <div class="accounts-layout" id="accountsLayout">
                         <section class="accounts-platform-block" id="steamAccountsBlock">
                             <div class="accounts-platform-title">
                                 <i class="fa-brands fa-steam"></i>
                                 <span>Steam</span>
+                                <div class="steam-launch-modes" id="steamLaunchModeBar">
+                                    <span class="steam-mode-label" data-i18n="steam.launch_mode_label">وضع التشغيل:</span>
+                                    <button type="button" class="steam-mode-btn active" data-steam-mode="normal" data-i18n="steam.mode_normal">عادي</button>
+                                    <button type="button" class="steam-mode-btn" data-steam-mode="silent" data-i18n="steam.mode_silent">صامت</button>
+                                    <button type="button" class="steam-mode-btn" data-steam-mode="nofriends" data-i18n="steam.mode_nofriends">بدون أصدقاء</button>
+                                    <button type="button" class="steam-mode-btn" data-steam-mode="bigpicture" data-i18n="steam.mode_bigpicture">Big Picture</button>
+                                </div>
                             </div>
                             <div id="accountsHero"></div>
                             <div class="accounts-section-label" id="accountsSectionLabel" style="display: none;"></div>
                             <div class="accounts-grid" id="accountsGrid"></div>
                         </section>
                         <div id="platformAccountsContainer" class="platform-accounts-container"></div>
+                        <div id="accountsSearchEmpty" class="info-box" style="display: none;">
+                            <i class="fa-solid fa-magnifying-glass" style="font-size: 1.5rem; margin-bottom: 0.4rem; opacity: 0.6;"></i>
+                            <p data-i18n="account.no_search_results">لا توجد حسابات مطابقة للبحث</p>
+                        </div>
                     </div>
                 </div>
 
@@ -370,11 +390,14 @@
                                     <span id="vramFreedText" style="color: var(--success); font-weight: 600;"></span>
                                 </div>
 
-                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                                    <button class="btn" id="clearShaderCacheBtn" style="padding: 0.4rem; font-size: 0.8rem;">
+                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.5rem;">
+                                    <button class="btn" id="clearShaderCacheBtn" style="padding: 0.45rem; font-size: 0.8rem;">
                                         <i class="fa-solid fa-broom"></i> <span data-i18n="vram.clear_cache">تنظيف الكاش</span>
                                     </button>
-                                    <button class="btn" id="restartGpuDriverBtn" style="padding: 0.4rem; font-size: 0.8rem;">
+                                    <button class="btn" id="clearLauncherCacheBtn" style="padding: 0.45rem; font-size: 0.8rem;">
+                                        <i class="fa-solid fa-soap"></i> <span data-i18n="vram.clear_launcher_cache">تنظيف كاش اللانشرات</span>
+                                    </button>
+                                    <button class="btn" id="restartGpuDriverBtn" style="padding: 0.45rem; font-size: 0.8rem;">
                                         <i class="fa-solid fa-bolt"></i> <span data-i18n="vram.restart_driver">إعادة تشغيل GPU</span>
                                     </button>
                                 </div>
@@ -437,6 +460,22 @@
                             <p class="steam-id" style="margin-bottom: 1rem;" data-i18n="backup.open_folder_desc">استعراض ملفات النسخ الاحتياطي المحفوظة</p>
                             <button class="btn" id="btnOpenBackupFolder" style="width: 100%;">
                                 <i class="fa-solid fa-folder-open"></i> <span data-i18n="backup.open_folder_btn">فتح المجلد</span>
+                            </button>
+                        </div>
+                        <div class="account-card" style="text-align: center; display: block;">
+                            <i class="fa-solid fa-file-export" style="font-size: 2.5rem; color: var(--success); margin-bottom: 0.75rem;"></i>
+                            <h3 data-i18n="backup.export">تصدير إلى ملف</h3>
+                            <p class="steam-id" style="margin-bottom: 1rem;" data-i18n="backup.export_desc">حفظ جميع إعداداتك وبياناتك في ملف واحد للنقل أو الفورمات</p>
+                            <button class="btn" id="btnExportBackup" style="width: 100%;">
+                                <i class="fa-solid fa-download"></i> <span data-i18n="backup.export">تصدير إلى ملف</span>
+                            </button>
+                        </div>
+                        <div class="account-card" style="text-align: center; display: block;">
+                            <i class="fa-solid fa-file-import" style="font-size: 2.5rem; color: var(--primary); margin-bottom: 0.75rem;"></i>
+                            <h3 data-i18n="backup.import">استيراد من ملف</h3>
+                            <p class="steam-id" style="margin-bottom: 1rem;" data-i18n="backup.import_desc">استعادة بياناتك وإعداداتك من ملف نسخة احتياطية سابق</p>
+                            <button class="btn" id="btnImportBackup" style="width: 100%;">
+                                <i class="fa-solid fa-upload"></i> <span data-i18n="backup.import">استيراد من ملف</span>
                             </button>
                         </div>
                     </div>
@@ -579,9 +618,6 @@
             </div>
         </div>
     </div>
-
-    <!-- Hidden File Input for Custom Covers -->
-    <input type="file" id="coverUploadInput" accept="image/png, image/jpeg, image/jpg, image/webp" style="display: none;">
 
     <!-- Toast Notifications Container -->
     <div id="toastContainer"></div>

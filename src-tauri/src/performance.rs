@@ -1,11 +1,21 @@
 use crate::steam::find_steam_path;
-use crate::storage::{hidden_cmd, local_appdata};
+use crate::storage::{hidden_cmd, local_appdata, roaming_appdata};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+use std::thread;
 use std::time::Duration;
 use sysinfo::{ProcessesToUpdate, System};
+use windows::core::{w, Interface};
+use windows::Win32::Graphics::Dxgi::{
+    CreateDXGIFactory1, IDXGIFactory1, IDXGIAdapter3, DXGI_ADAPTER_DESC1,
+    DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
+};
+use windows::Win32::System::Performance::{
+    PdhAddEnglishCounterW, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhOpenQueryW,
+    PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_MORE_DATA,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP};
 
 fn shared_sys() -> &'static Mutex<System> {
@@ -30,6 +40,179 @@ pub fn is_process_running_sync(image_name: &str) -> bool {
     sys.processes().values().any(|p| {
         p.name().to_string_lossy().to_ascii_lowercase() == target
     })
+}
+
+// ===== Native Win32 PDH GPU Utilization Monitor (zero PowerShell subprocesses) =====
+
+struct PdhGpuMonitor {
+    query: isize,
+    counter: isize,
+    primed: bool,
+}
+
+impl PdhGpuMonitor {
+    fn open() -> Option<Self> {
+        let mut query: isize = 0;
+        let status = unsafe { PdhOpenQueryW(None, 0, &mut query) };
+        if status != 0 || query == 0 {
+            return None;
+        }
+        let mut counter: isize = 0;
+        let add_status = unsafe {
+            PdhAddEnglishCounterW(
+                query,
+                w!("\\GPU Engine(*engtype_3D)\\Utilization Percentage"),
+                0,
+                &mut counter,
+            )
+        };
+        if add_status != 0 || counter == 0 {
+            return None;
+        }
+        let _ = unsafe { PdhCollectQueryData(query) };
+        Some(Self {
+            query,
+            counter,
+            primed: false,
+        })
+    }
+
+    fn sample_utilization(&mut self) -> Option<i64> {
+        if !self.primed {
+            thread::sleep(Duration::from_millis(80));
+            self.primed = true;
+        }
+        let status = unsafe { PdhCollectQueryData(self.query) };
+        if status != 0 {
+            return None;
+        }
+
+        let mut buf_size: u32 = 0;
+        let mut item_count: u32 = 0;
+        let first = unsafe {
+            PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut buf_size,
+                &mut item_count,
+                None,
+            )
+        };
+        if first != PDH_MORE_DATA && first != 0 {
+            return None;
+        }
+        if buf_size == 0 || item_count == 0 {
+            return Some(0);
+        }
+
+        let elem_size = std::mem::size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>();
+        let alloc_elems = (buf_size as usize + elem_size - 1) / elem_size;
+        let mut items: Vec<PDH_FMT_COUNTERVALUE_ITEM_W> = vec![Default::default(); alloc_elems.max(item_count as usize)];
+        let second = unsafe {
+            PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut buf_size,
+                &mut item_count,
+                Some(items.as_mut_ptr()),
+            )
+        };
+        if second != 0 {
+            return None;
+        }
+
+        let mut sum = 0.0_f64;
+        for item in items.iter().take(item_count as usize) {
+            if item.FmtValue.CStatus == 0 {
+                let val = unsafe { item.FmtValue.Anonymous.doubleValue };
+                if val.is_finite() && val > 0.0 {
+                    sum += val;
+                }
+            }
+        }
+        Some(sum.round().clamp(0.0, 100.0) as i64)
+    }
+}
+
+fn query_pdh_gpu_usage() -> Option<i64> {
+    static MONITOR: OnceLock<Mutex<Option<PdhGpuMonitor>>> = OnceLock::new();
+    let lock = MONITOR.get_or_init(|| Mutex::new(PdhGpuMonitor::open()));
+    let mut guard = lock.lock().ok()?;
+    if guard.is_none() {
+        *guard = PdhGpuMonitor::open();
+    }
+    guard.as_mut()?.sample_utilization()
+}
+
+// ===== Native Win32 DXGI GPU Name & VRAM =====
+
+struct DxgiGpuInfo {
+    name: String,
+    mem_used_mb: u64,
+    mem_total_mb: u64,
+}
+
+/// Queries GPU name and live dedicated VRAM usage via Windows DXGI (works for NVIDIA, AMD, and Intel).
+fn query_dxgi_gpu() -> Option<DxgiGpuInfo> {
+    let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1().ok()? };
+    let mut best: Option<(u64, DxgiGpuInfo)> = None;
+
+    for idx in 0..16u32 {
+        let Ok(adapter) = (unsafe { factory.EnumAdapters1(idx) }) else {
+            break;
+        };
+        let mut desc = DXGI_ADAPTER_DESC1::default();
+        if unsafe { adapter.GetDesc1(&mut desc) }.is_err() {
+            continue;
+        }
+        if (desc.Flags & (DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32)) != 0 {
+            continue;
+        }
+        let end = desc
+            .Description
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(desc.Description.len());
+        let name = String::from_utf16_lossy(&desc.Description[..end])
+            .trim()
+            .to_string();
+        if name.is_empty() {
+            continue;
+        }
+
+        let dedicated_bytes = desc.DedicatedVideoMemory as u64;
+        let mem_total_mb = if dedicated_bytes > 0 {
+            dedicated_bytes / (1024 * 1024)
+        } else {
+            (desc.SharedSystemMemory as u64) / (1024 * 1024)
+        };
+
+        let mut mem_used_mb = 0u64;
+        if let Ok(adapter3) = adapter.cast::<IDXGIAdapter3>() {
+            let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            if unsafe {
+                adapter3.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info)
+            }
+            .is_ok()
+            {
+                mem_used_mb = info.CurrentUsage / (1024 * 1024);
+            }
+        }
+
+        let score = dedicated_bytes;
+        if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+            best = Some((
+                score,
+                DxgiGpuInfo {
+                    name,
+                    mem_used_mb,
+                    mem_total_mb,
+                },
+            ));
+        }
+    }
+
+    best.map(|(_, info)| info)
 }
 
 fn folder_size_sync(dir: &Path) -> u64 {
@@ -117,6 +300,9 @@ pub fn get_system_stats() -> Value {
 #[tauri::command]
 pub async fn get_gpu_stats() -> Value {
     tauri::async_runtime::spawn_blocking(|| {
+        let dxgi = query_dxgi_gpu();
+
+        // NVIDIA: gives utilization + temperature + exact VRAM
         if let Ok(out) = hidden_cmd("nvidia-smi")
             .args([
                 "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
@@ -143,25 +329,28 @@ pub async fn get_gpu_stats() -> Value {
             }
         }
 
-        if let Ok(out) = hidden_cmd("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "(Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples | Where-Object {$_.CookedValue -gt 0} | Measure-Object -Property CookedValue -Sum | Select-Object -ExpandProperty Sum",
-            ])
-            .output()
-        {
-            if out.status.success() {
-                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if let Ok(val) = s.parse::<f64>() {
-                    return json!({
-                        "available": true,
-                        "name": "GPU",
-                        "usage": val.round().clamp(0.0, 100.0) as i64,
-                        "type": "generic"
-                    });
-                }
-            }
+        // Pure native Win32 DXGI (name + VRAM) + Win32 PDH (3D engine utilization) — zero PowerShell
+        let usage = query_pdh_gpu_usage();
+
+        if let Some(d) = dxgi {
+            return json!({
+                "available": true,
+                "name": d.name,
+                "usage": usage.unwrap_or(0),
+                "memUsed": d.mem_used_mb,
+                "memTotal": d.mem_total_mb,
+                "temp": null,
+                "type": "dxgi_pdh"
+            });
+        }
+
+        if let Some(u) = usage {
+            return json!({
+                "available": true,
+                "name": "GPU",
+                "usage": u,
+                "type": "pdh"
+            });
         }
 
         json!({ "available": false })
@@ -285,6 +474,86 @@ pub async fn clear_shader_cache() -> Value {
             "freedMB": format!("{:.1}", total_freed as f64 / (1024.0 * 1024.0)),
             "cleanedCount": cleaned_count,
             "paths": cleaned_paths
+        })
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }))
+}
+
+/// Safely clears launcher web/media/code caches without touching login tokens, cookies, or session data.
+#[tauri::command]
+pub async fn clear_launcher_caches() -> Value {
+    tauri::async_runtime::spawn_blocking(|| {
+        let local = local_appdata();
+        let roaming = roaming_appdata();
+
+        let mut targets: Vec<(&str, PathBuf)> = vec![
+            // Steam browser caches (keeps loginusers.vdf / userdata intact)
+            ("Steam", local.join("Steam").join("htmlcache").join("Cache")),
+            ("Steam", local.join("Steam").join("htmlcache").join("Code Cache")),
+            ("Steam", local.join("Steam").join("htmlcache").join("GPUCache")),
+            // Discord & Discord Canary media/code caches (never touches Local Storage / Network / Local State)
+            ("Discord", roaming.join("discord").join("Cache").join("Cache_Data")),
+            ("Discord", roaming.join("discord").join("Code Cache")),
+            ("Discord", roaming.join("discord").join("GPUCache")),
+            ("Discord Canary", roaming.join("discordcanary").join("Cache").join("Cache_Data")),
+            ("Discord Canary", roaming.join("discordcanary").join("Code Cache")),
+            ("Discord Canary", roaming.join("discordcanary").join("GPUCache")),
+            // Epic Games logs & EOS helper caches (keeps Config / RememberMe / webcache cookies intact)
+            ("Epic Games", local.join("EpicGamesLauncher").join("Saved").join("Logs")),
+            ("Epic Games", local.join("Epic Games").join("Epic Online Services").join("UI Helper").join("Cache").join("Cache")),
+            ("Epic Games", local.join("Epic Games").join("Epic Online Services").join("UI Helper").join("Cache").join("GPUCache")),
+            ("Epic Games", local.join("Epic Games").join("EOSOverlay").join("BrowserCache").join("Cache")),
+            // Other launchers safe caches/logs
+            ("Battle.net", local.join("Battle.net").join("BrowserCache")),
+            ("EA App", local.join("Electronic Arts").join("EA Desktop").join("Logs")),
+            ("Ubisoft Connect", local.join("Ubisoft Game Launcher").join("cache").join("http2")),
+            ("Riot Games", local.join("Riot Games").join("Riot Client").join("Logs")),
+        ];
+
+        if let Some(steam) = find_steam_path() {
+            targets.push(("Steam", Path::new(&steam).join("appcache").join("httpcache")));
+        }
+
+        let mut total_freed: u64 = 0;
+        let mut cleaned_count: usize = 0;
+        let mut by_launcher: std::collections::BTreeMap<&str, u64> = std::collections::BTreeMap::new();
+
+        for (launcher, path) in targets {
+            if !path.exists() {
+                continue;
+            }
+            let before = folder_size_sync(&path);
+            if before == 0 {
+                continue;
+            }
+            let _ = delete_folder_contents(&path);
+            let after = folder_size_sync(&path);
+            let freed = before.saturating_sub(after);
+            if freed > 0 {
+                total_freed = total_freed.saturating_add(freed);
+                cleaned_count += 1;
+                *by_launcher.entry(launcher).or_insert(0) += freed;
+            }
+        }
+
+        let breakdown: Vec<Value> = by_launcher
+            .into_iter()
+            .map(|(name, bytes)| {
+                json!({
+                    "launcher": name,
+                    "freedBytes": bytes,
+                    "freedMB": format!("{:.1}", bytes as f64 / (1024.0 * 1024.0))
+                })
+            })
+            .collect();
+
+        json!({
+            "success": true,
+            "freedBytes": total_freed,
+            "freedMB": format!("{:.1}", total_freed as f64 / (1024.0 * 1024.0)),
+            "cleanedCount": cleaned_count,
+            "breakdown": breakdown
         })
     })
     .await

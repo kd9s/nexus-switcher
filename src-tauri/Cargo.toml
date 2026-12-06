@@ -1,6 +1,6 @@
 [package]
 name = "nexus-switcher"
-version = "2.0.0"
+version = "2.1.0"
 description = "Nexus Switcher - Steam & Multi-Platform Account & Game Manager"
 authors = ["kd9s"]
 license = "MIT"
@@ -28,6 +28,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_System_Memory",
 ] }
+windows = { version = "0.57", features = ["Win32_Graphics_Dxgi", "Win32_System_Performance"] }
 aes-gcm = "0.10"
 base64 = "0.22"
 rand = "0.8"

@@ -140,3 +140,27 @@ pub fn decrypt_string(base64_data: &str, user_data_dir: &Path) -> Result<String,
     let plain = dpapi_decrypt(&raw)?;
     String::from_utf8(plain).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn dpapi_roundtrip_preserves_unicode() {
+        let sample = r#"{"note":"حساب ستيم الأساسي — Nexus Switcher 2.0"}"#;
+        let enc = dpapi_encrypt(sample.as_bytes()).expect("dpapi encrypt");
+        assert_ne!(enc, sample.as_bytes());
+        let dec = dpapi_decrypt(&enc).expect("dpapi decrypt");
+        assert_eq!(String::from_utf8(dec).unwrap(), sample);
+    }
+
+    #[test]
+    fn string_encrypt_decrypt_roundtrip_without_local_state() {
+        let dummy_dir = PathBuf::from("nonexistent_nexus_test_dir_12345");
+        let sample = "hello-عربي-123";
+        let b64 = encrypt_string(sample, &dummy_dir).expect("encrypt_string");
+        let plain = decrypt_string(&b64, &dummy_dir).expect("decrypt_string");
+        assert_eq!(plain, sample);
+    }
+}

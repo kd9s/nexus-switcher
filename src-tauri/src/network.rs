@@ -1,6 +1,14 @@
 use reqwest::Client;
 use serde_json::{json, Map, Value};
+use std::env;
+use std::fs::File;
+use std::io::Write;
+use std::process::Command;
 use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter};
+
+const ALLOWED_RELEASE_DOWNLOAD_PREFIX: &str =
+    "https://github.com/kd9s/nexus-switcher/releases/download/";
 
 fn compare_versions(a: &str, b: &str) -> i32 {
     let pa: Vec<i32> = a.split('.').map(|s| s.parse::<i32>().unwrap_or(0)).collect();
@@ -13,6 +21,30 @@ fn compare_versions(a: &str, b: &str) -> i32 {
         }
     }
     0
+}
+
+fn pick_installer_asset(release: &Value) -> Option<(String, String, u64)> {
+    let assets = release.get("assets")?.as_array()?;
+    let mut fallback: Option<(String, String, u64)> = None;
+    for asset in assets {
+        let name = asset.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let url = asset
+            .get("browser_download_url")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let size = asset.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+        let lower = name.to_ascii_lowercase();
+        if !lower.ends_with(".exe") || !url.starts_with(ALLOWED_RELEASE_DOWNLOAD_PREFIX) {
+            continue;
+        }
+        if lower.contains("setup") {
+            return Some((name.to_string(), url.to_string(), size));
+        }
+        if fallback.is_none() {
+            fallback = Some((name.to_string(), url.to_string(), size));
+        }
+    }
+    fallback
 }
 
 #[tauri::command]
@@ -51,14 +83,108 @@ pub async fn check_updates() -> Value {
         return json!({ "success": false, "error": "no_release", "current": current });
     }
     let has_update = compare_versions(&latest, &current) > 0;
+    let installer = pick_installer_asset(&release);
+
     json!({
         "success": true,
         "current": current,
         "latest": latest,
         "hasUpdate": has_update,
         "url": release.get("html_url").and_then(|v| v.as_str()).unwrap_or(""),
-        "notes": release.get("body").and_then(|v| v.as_str()).unwrap_or("")
+        "notes": release.get("body").and_then(|v| v.as_str()).unwrap_or(""),
+        "installerName": installer.as_ref().map(|(n, _, _)| n.clone()),
+        "installerUrl": installer.as_ref().map(|(_, u, _)| u.clone()),
+        "installerSize": installer.as_ref().map(|(_, _, s)| *s).unwrap_or(0)
     })
+}
+
+/// Downloads a verified release installer from kd9s/nexus-switcher, emits live progress,
+/// launches the installer, and exits the app cleanly so files aren't locked.
+#[tauri::command]
+pub async fn download_and_install_update(app: AppHandle, url: String) -> Value {
+    let trimmed = url.trim();
+    if !trimmed.starts_with(ALLOWED_RELEASE_DOWNLOAD_PREFIX)
+        || !trimmed.to_ascii_lowercase().ends_with(".exe")
+    {
+        return json!({ "success": false, "error": "Invalid update download URL" });
+    }
+
+    let Ok(client) = Client::builder()
+        .timeout(Duration::from_secs(120))
+        .user_agent("NexusSwitcher")
+        .build()
+    else {
+        return json!({ "success": false, "error": "HTTP client error" });
+    };
+
+    let mut resp = match client.get(trimmed).send().await {
+        Ok(r) if r.status().is_success() => r,
+        Ok(r) => {
+            return json!({ "success": false, "error": format!("HTTP {}", r.status().as_u16()) })
+        }
+        Err(e) => return json!({ "success": false, "error": e.to_string() }),
+    };
+
+    let total = resp.content_length().unwrap_or(0);
+    let dest = env::temp_dir().join("NexusSwitcher-Update-Setup.exe");
+    let mut file = match File::create(&dest) {
+        Ok(f) => f,
+        Err(e) => return json!({ "success": false, "error": e.to_string() }),
+    };
+
+    let mut downloaded: u64 = 0;
+    let mut last_emit = Instant::now();
+    let _ = app.emit(
+        "update-download-progress",
+        json!({ "downloaded": 0, "total": total, "percent": 0 }),
+    );
+
+    loop {
+        match resp.chunk().await {
+            Ok(Some(chunk)) => {
+                if let Err(e) = file.write_all(&chunk) {
+                    return json!({ "success": false, "error": e.to_string() });
+                }
+                downloaded = downloaded.saturating_add(chunk.len() as u64);
+                if last_emit.elapsed() >= Duration::from_millis(120) {
+                    let percent = if total > 0 {
+                        ((downloaded as f64 / total as f64) * 100.0).round().min(100.0) as u64
+                    } else {
+                        0
+                    };
+                    let _ = app.emit(
+                        "update-download-progress",
+                        json!({ "downloaded": downloaded, "total": total, "percent": percent }),
+                    );
+                    last_emit = Instant::now();
+                }
+            }
+            Ok(None) => break,
+            Err(e) => return json!({ "success": false, "error": e.to_string() }),
+        }
+    }
+
+    if let Err(e) = file.flush() {
+        return json!({ "success": false, "error": e.to_string() });
+    }
+    drop(file);
+
+    let _ = app.emit(
+        "update-download-progress",
+        json!({ "downloaded": downloaded, "total": total.max(downloaded), "percent": 100 }),
+    );
+
+    if let Err(e) = Command::new(&dest).spawn() {
+        return json!({ "success": false, "error": e.to_string() });
+    }
+
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        crate::request_clean_exit(&app_clone);
+    });
+
+    json!({ "success": true, "path": dest.to_string_lossy() })
 }
 
 async fn probe_service(client: &Client, url: &str) -> Value {
@@ -159,4 +285,49 @@ pub async fn fetch_free_games() -> Value {
         .collect();
 
     json!({ "success": true, "games": filtered })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_semver_versions_correctly() {
+        assert!(compare_versions("2.0.0", "1.0.6") > 0);
+        assert!(compare_versions("2.0.10", "2.0.2") > 0);
+        assert_eq!(compare_versions("2.0.0", "2.0.0"), 0);
+        assert!(compare_versions("1.9.9", "2.0.0") < 0);
+    }
+
+    #[test]
+    fn picks_only_allowlisted_installer_asset() {
+        let release = json!({
+            "assets": [
+                {
+                    "name": "Nexus.Switcher.exe",
+                    "browser_download_url": "https://github.com/kd9s/nexus-switcher/releases/download/v2.0.0/Nexus.Switcher.exe",
+                    "size": 5000000
+                },
+                {
+                    "name": "Nexus.Switcher_2.0.0_x64-setup.exe",
+                    "browser_download_url": "https://github.com/kd9s/nexus-switcher/releases/download/v2.0.0/Nexus.Switcher_2.0.0_x64-setup.exe",
+                    "size": 2200000
+                }
+            ]
+        });
+        let picked = pick_installer_asset(&release).expect("should pick setup exe");
+        assert_eq!(picked.0, "Nexus.Switcher_2.0.0_x64-setup.exe");
+        assert_eq!(picked.2, 2200000);
+
+        let untrusted = json!({
+            "assets": [
+                {
+                    "name": "Nexus_setup.exe",
+                    "browser_download_url": "https://evil.example.com/Nexus_setup.exe",
+                    "size": 100
+                }
+            ]
+        });
+        assert!(pick_installer_asset(&untrusted).is_none());
+    }
 }

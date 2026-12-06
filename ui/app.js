@@ -45,6 +45,47 @@ let steamAccountsCatalog = {};
 let steamCatalogFile = '';
 let platformAccountsCatalog = {};
 let platformCatalogFile = '';
+let steamLaunchMode = localStorage.getItem('nexus_steam_launch_mode') || 'normal';
+
+function filterAccounts() {
+    const input = document.getElementById('accountSearchInput');
+    const query = (input ? input.value : '').trim().toLowerCase();
+    const steamBlock = document.getElementById('steamAccountsBlock');
+    const steamCards = document.querySelectorAll('#accountsGrid .account-card');
+    let totalVisible = 0;
+
+    let steamVisible = 0;
+    steamCards.forEach(card => {
+        const hay = (card.getAttribute('data-search') || card.innerText || '').toLowerCase();
+        const match = !query || hay.includes(query);
+        card.style.display = match ? '' : 'none';
+        if (match) steamVisible++;
+    });
+    if (steamBlock) {
+        steamBlock.style.display = (!query || steamVisible > 0) ? '' : 'none';
+    }
+    totalVisible += steamVisible;
+
+    const platformSections = document.querySelectorAll('#platformAccountsContainer .platform-section');
+    platformSections.forEach(sec => {
+        const cards = sec.querySelectorAll('.platform-session-card');
+        let secVisible = 0;
+        cards.forEach(card => {
+            const hay = (card.getAttribute('data-search') || card.innerText || '').toLowerCase();
+            const match = !query || hay.includes(query);
+            card.style.display = match ? '' : 'none';
+            if (match) secVisible++;
+        });
+        sec.style.display = (!query || secVisible > 0) ? '' : 'none';
+        totalVisible += secVisible;
+    });
+
+    const emptyEl = document.getElementById('accountsSearchEmpty');
+    if (emptyEl) {
+        emptyEl.style.display = (query && totalVisible === 0) ? 'block' : 'none';
+    }
+}
+
 let isSwitchingAccount = false;
 let isSwitchingPlatform = false;
 
@@ -602,11 +643,75 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnBackup = document.getElementById('btnBackup');
     const btnRestore = document.getElementById('btnRestore');
     const btnOpenBackupFolder = document.getElementById('btnOpenBackupFolder');
+    const btnExportBackup = document.getElementById('btnExportBackup');
+    const btnImportBackup = document.getElementById('btnImportBackup');
     const backupStatus = document.getElementById('backupStatus');
 
     if (btnOpenBackupFolder) {
         btnOpenBackupFolder.addEventListener('click', () => {
             tauriInvoke('open_backup_folder').catch((e) => console.error(e));
+        });
+    }
+
+    if (btnExportBackup) {
+        btnExportBackup.addEventListener('click', async () => {
+            btnExportBackup.disabled = true;
+            const origHtml = btnExportBackup.innerHTML;
+            btnExportBackup.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('backup.backing_up')}`;
+            try {
+                const payload = buildBackupPayload();
+                const res = await tauriInvoke('export_backup_file', { payload });
+                if (res && res.cancelled) return;
+                if (!res || !res.success) throw new Error((res && res.error) || t('backup.error'));
+                if (backupStatus) {
+                    backupStatus.innerText = `${t('backup.export_success')} (${res.path || ''})`;
+                    backupStatus.style.color = 'var(--success)';
+                }
+                showToast(t('backup.export_success'), 'success', { title: t('backup.export') });
+            } catch (err) {
+                console.error(err);
+                if (backupStatus) {
+                    backupStatus.innerText = t('backup.error');
+                    backupStatus.style.color = 'var(--danger)';
+                }
+                showToast(err.message || t('backup.error'), 'error');
+            } finally {
+                btnExportBackup.disabled = false;
+                btnExportBackup.innerHTML = origHtml;
+            }
+        });
+    }
+
+    if (btnImportBackup) {
+        btnImportBackup.addEventListener('click', async () => {
+            if (!(await askConfirm(t('backup.import_confirm'), { title: t('backup.import'), confirmText: t('modal.confirm') }))) return;
+            btnImportBackup.disabled = true;
+            const origHtml = btnImportBackup.innerHTML;
+            btnImportBackup.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('backup.restoring')}`;
+            try {
+                const res = await tauriInvoke('import_backup_file');
+                if (res && res.cancelled) return;
+                if (!res || !res.success) throw new Error((res && res.error) || t('backup.error'));
+                const applied = applyRestoredBackupData(res.data, true);
+                if (!applied) throw new Error(t('backup.error'));
+                if (backupStatus) {
+                    backupStatus.innerText = t('backup.import_success');
+                    backupStatus.style.color = 'var(--success)';
+                }
+                showToast(t('backup.import_success'), 'success', { title: t('backup.import') });
+                await loadSteamAccounts();
+                if (typeof renderPlatformAccountsSections === 'function') await renderPlatformAccountsSections();
+            } catch (err) {
+                console.error(err);
+                if (backupStatus) {
+                    backupStatus.innerText = err.message || t('backup.error');
+                    backupStatus.style.color = 'var(--danger)';
+                }
+                showToast(err.message || t('backup.error'), 'error');
+            } finally {
+                btnImportBackup.disabled = false;
+                btnImportBackup.innerHTML = origHtml;
+            }
         });
     }
 
@@ -1092,9 +1197,61 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    // Account Search & Steam Launch Mode
+    const accountSearchInput = document.getElementById('accountSearchInput');
+    const clearAccountSearchBtn = document.getElementById('clearAccountSearchBtn');
+    if (accountSearchInput) {
+        accountSearchInput.addEventListener('input', () => {
+            if (clearAccountSearchBtn) {
+                clearAccountSearchBtn.style.display = accountSearchInput.value ? 'flex' : 'none';
+            }
+            filterAccounts();
+        });
+    }
+    if (clearAccountSearchBtn && accountSearchInput) {
+        clearAccountSearchBtn.addEventListener('click', () => {
+            accountSearchInput.value = '';
+            clearAccountSearchBtn.style.display = 'none';
+            filterAccounts();
+            accountSearchInput.focus();
+        });
+    }
+
+    const steamLaunchModeBar = document.getElementById('steamLaunchModeBar');
+    if (steamLaunchModeBar) {
+        const modeBtns = steamLaunchModeBar.querySelectorAll('.steam-mode-btn');
+        const applySteamLaunchMode = (mode) => {
+            steamLaunchMode = ['normal', 'silent', 'nofriends', 'bigpicture'].includes(mode) ? mode : 'normal';
+            localStorage.setItem('nexus_steam_launch_mode', steamLaunchMode);
+            modeBtns.forEach(b => b.classList.toggle('active', b.getAttribute('data-steam-mode') === steamLaunchMode));
+            tauriInvoke('set_steam_launch_mode', { mode: steamLaunchMode }).catch(() => {});
+        };
+        applySteamLaunchMode(localStorage.getItem('nexus_steam_launch_mode') || 'normal');
+        modeBtns.forEach(btn => {
+            btn.addEventListener('click', () => applySteamLaunchMode(btn.getAttribute('data-steam-mode')));
+        });
+    }
+
+    // Listen for Quick-Switch events triggered from the System Tray
+    tauriListen('tray-account-switched', async (_e, data) => {
+        if (!data) return;
+        if (data.success) {
+            showToast(`${t('toast.account_switched')}: ${data.accountName || ''}`, 'success', { duration: 3500 });
+        } else {
+            showToast(t('toast.account_switch_failed'), 'error');
+        }
+        setTimeout(async () => {
+            await loadSteamAccounts();
+            if (typeof renderPlatformAccountsSections === 'function') {
+                await renderPlatformAccountsSections();
+            }
+        }, 1200);
+    });
+
     // Update Checker
     const checkUpdateBtn = document.getElementById('checkUpdateBtn');
     const updateStatus = document.getElementById('updateStatus');
+    let unlistenUpdateProgress = null;
     if (checkUpdateBtn) {
         checkUpdateBtn.addEventListener('click', async () => {
             const btnText = typeof t === 'function' ? t('settings.check_updates') : 'البحث عن تحديثات';
@@ -1110,16 +1267,80 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const latest = escapeHtml(res.latest);
                     const current = escapeHtml(res.current);
                     const updateUrl = /^https:\/\//i.test(textValue(res.url)) ? escapeHtml(res.url) : '';
+                    const installerUrl = /^https:\/\/github\.com\/kd9s\/nexus-switcher\/releases\/download\/.+\.exe$/i.test(textValue(res.installerUrl))
+                        ? escapeHtml(res.installerUrl)
+                        : '';
+                    const sizeMB = res.installerSize ? ` (${(res.installerSize / (1024 * 1024)).toFixed(1)} MB)` : '';
+
                     if (res.hasUpdate) {
                         updateStatus.innerHTML = `
-                            <div style="padding: 0.75rem; background: rgba(108, 203, 95, 0.1); border: 1px solid rgba(108, 203, 95, 0.3); border-radius: var(--radius-sm);">
+                            <div style="padding: 0.85rem; background: rgba(108, 203, 95, 0.1); border: 1px solid rgba(108, 203, 95, 0.3); border-radius: var(--radius-sm);">
                                 <strong style="color: var(--success);"><i class="fa-solid fa-circle-check"></i> ${isAr ? 'يتوفر تحديث جديد!' : 'Update Available!'} (v${latest})</strong>
                                 <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">${isAr ? 'الإصدار الحالي:' : 'Current Version:'} v${current}</p>
-                                ${updateUrl ? `<button class="btn btn-primary" id="downloadUpdateBtn" data-url="${updateUrl}" style="margin-top: 0.5rem; padding: 0.4rem 0.75rem; font-size: 0.85rem;">
-                                    <i class="fa-solid fa-download"></i> ${isAr ? 'تحميل التحديث' : 'Download Update'}
-                                </button>` : ''}
+                                <div class="update-actions-row">
+                                    ${installerUrl ? `<button class="btn btn-primary" id="installUpdateNowBtn" data-installer-url="${installerUrl}" style="padding: 0.45rem 0.85rem; font-size: 0.85rem;">
+                                        <i class="fa-solid fa-cloud-arrow-down"></i> ${escapeHtml(t('settings.install_update_now'))}${escapeHtml(sizeMB)}
+                                    </button>` : ''}
+                                    ${updateUrl ? `<button class="btn" id="downloadUpdateBtn" data-url="${updateUrl}" style="padding: 0.45rem 0.85rem; font-size: 0.85rem;">
+                                        <i class="fa-brands fa-github"></i> ${escapeHtml(t('settings.view_on_github'))}
+                                    </button>` : ''}
+                                </div>
+                                <div class="update-progress-wrap" id="updateProgressWrap" style="display: none;">
+                                    <div class="update-progress-track"><div class="update-progress-bar" id="updateProgressBar"></div></div>
+                                    <div class="update-progress-text" id="updateProgressText">0%</div>
+                                </div>
                             </div>
                         `;
+                        const installBtn = document.getElementById('installUpdateNowBtn');
+                        if (installBtn) {
+                            installBtn.addEventListener('click', async () => {
+                                const url = installBtn.getAttribute('data-installer-url');
+                                if (!url) return;
+                                installBtn.disabled = true;
+                                const origHtml = installBtn.innerHTML;
+                                installBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${escapeHtml(t('settings.downloading_update'))}`;
+                                const wrap = document.getElementById('updateProgressWrap');
+                                const bar = document.getElementById('updateProgressBar');
+                                const txt = document.getElementById('updateProgressText');
+                                if (wrap) wrap.style.display = 'block';
+                                if (bar) bar.style.width = '0%';
+                                if (txt) txt.textContent = t('settings.downloading_update');
+
+                                if (typeof unlistenUpdateProgress === 'function') {
+                                    unlistenUpdateProgress();
+                                    unlistenUpdateProgress = null;
+                                }
+                                try {
+                                    unlistenUpdateProgress = await tauriListen('update-download-progress', (_ev, p) => {
+                                        if (!p) return;
+                                        const pct = Number(p.percent) || 0;
+                                        if (bar) bar.style.width = `${pct}%`;
+                                        if (txt) {
+                                            const dlMB = ((p.downloaded || 0) / (1024 * 1024)).toFixed(1);
+                                            const totMB = p.total ? ` / ${(p.total / (1024 * 1024)).toFixed(1)} MB` : ' MB';
+                                            txt.textContent = pct >= 100
+                                                ? t('settings.launching_installer')
+                                                : `${pct}% (${dlMB}${totMB})`;
+                                        }
+                                    });
+                                    const dlRes = await tauriInvoke('download_and_install_update', { url });
+                                    if (!dlRes || !dlRes.success) {
+                                        throw new Error((dlRes && dlRes.error) || t('settings.update_download_failed'));
+                                    }
+                                    installBtn.innerHTML = `<i class="fa-solid fa-check"></i> ${escapeHtml(t('settings.launching_installer'))}`;
+                                } catch (err) {
+                                    showToast(err.message || t('settings.update_download_failed'), 'error');
+                                    installBtn.disabled = false;
+                                    installBtn.innerHTML = origHtml;
+                                    if (wrap) wrap.style.display = 'none';
+                                } finally {
+                                    if (typeof unlistenUpdateProgress === 'function') {
+                                        unlistenUpdateProgress();
+                                        unlistenUpdateProgress = null;
+                                    }
+                                }
+                            });
+                        }
                         const downloadBtn = document.getElementById('downloadUpdateBtn');
                         if (downloadBtn) {
                             downloadBtn.addEventListener('click', () => {
@@ -1429,6 +1650,7 @@ function createAccountCard(steamId, user, { hasActiveSession, isCurrent, pickMod
 
     const card = document.createElement('div');
     card.className = `account-card${pickMode ? ' account-card--pick' : ''}${hasActiveSession && !isCurrent ? ' account-card--other' : ''}${isCurrent ? ' active-account' : ''}`;
+    card.setAttribute('data-search', `${personaName} ${user.AccountName} ${steamId} steam ${noteText || ''}`.toLowerCase());
 
     card.innerHTML = `
         <div class="card-header">
@@ -1601,8 +1823,8 @@ async function renderAccountsGrid(users) {
             
             // Delete handler
             popup.querySelector('.delete-acc-btn').addEventListener('click', async () => {
-                if (confirm(t('account.delete_confirm'))) {
-                    popup.remove();
+                popup.remove();
+                if (await askConfirm(t('account.delete_confirm'), { danger: true, confirmText: t('account.delete') })) {
                     const removed = await deleteSteamAccount(steamId);
                     if (!removed) showToast(t('account.delete_failed'), 'error');
                     loadSteamAccounts();
@@ -1668,6 +1890,8 @@ async function renderAccountsGrid(users) {
 
     document.querySelectorAll('.switch-acc-btn').forEach(btn => attachAccountAction(btn));
     document.querySelectorAll('.login-acc-btn').forEach(btn => attachAccountAction(btn));
+    filterAccounts();
+    tauriInvoke('refresh_tray_menu').catch(() => {});
 }
 
 async function deleteSteamAccount(steamId) {
@@ -1713,11 +1937,12 @@ async function switchSteamAccount(accountName, appIdToLaunch = null) {
     }
 
     try {
-        const res = await tauriInvoke('switch_steam_account', { accountName: name, appId });
+        const res = await tauriInvoke('switch_steam_account', { accountName: name, appId, launchMode: steamLaunchMode });
         if (!res || !res.success) {
             showToast(t('toast.account_switch_failed'), 'error');
             return false;
         }
+        tauriInvoke('refresh_tray_menu').catch(() => {});
         showToast(`${t('toast.account_switched')}: ${name}`, 'success', { duration: 3000 });
         return true;
     } catch (e) {
@@ -2331,30 +2556,35 @@ function scheduleAutoBackup() {
     }, 2000);
 }
 
+function buildBackupPayload() {
+    return {
+        version: '2.0',
+        timestamp: new Date().toISOString(),
+        data: {
+            gameAccounts,
+            accountNotes,
+            playtimeData,
+            customCovers,
+            steamAccounts: steamAccountsCatalog,
+            platformAccounts: platformAccountsCatalog,
+            settings: {
+                lang: currentLang,
+                encryption: localStorage.getItem('nexus_encryption') === 'true',
+                booster: localStorage.getItem('nexus_game_booster') === 'true',
+                boosterProcesses: boosterProcesses,
+                viewMode: localStorage.getItem('nexus_view_mode') || 'grid',
+                themeColor: localStorage.getItem('nexus_theme_color') || '',
+                steamLaunchMode: steamLaunchMode || 'normal'
+            }
+        }
+    };
+}
+
 async function runAutoBackup({ includeSteam = false, forceSteam = false } = {}) {
     if (_autoBackupRunning) return;
     _autoBackupRunning = true;
     try {
-        const backupPayload = {
-            version: '1.0',
-            timestamp: new Date().toISOString(),
-            data: {
-                gameAccounts,
-                accountNotes,
-                playtimeData,
-                customCovers,
-                steamAccounts: steamAccountsCatalog,
-                platformAccounts: platformAccountsCatalog,
-                settings: {
-                    lang: currentLang,
-                    encryption: localStorage.getItem('nexus_encryption') === 'true',
-                    booster: localStorage.getItem('nexus_game_booster') === 'true',
-                    boosterProcesses: boosterProcesses,
-                    viewMode: localStorage.getItem('nexus_view_mode') || 'grid',
-                    themeColor: localStorage.getItem('nexus_theme_color') || ''
-                }
-            }
-        };
+        const backupPayload = buildBackupPayload();
 
         const lastFull = Number(localStorage.getItem('nexus_last_steam_full_backup') || 0);
         const now = Date.now();
@@ -2380,7 +2610,7 @@ async function runAutoBackup({ includeSteam = false, forceSteam = false } = {}) 
     }
 }
 
-function applyRestoredBackupData(d) {
+function applyRestoredBackupData(d, applySettings = false) {
     if (!isPlainObject(d)) return false;
     try {
         if (isPlainObject(d.gameAccounts)) { gameAccounts = d.gameAccounts; saveGameAccounts(); }
@@ -2394,6 +2624,32 @@ function applyRestoredBackupData(d) {
         if (isPlainObject(d.platformAccounts)) {
             platformAccountsCatalog = d.platformAccounts;
             savePlatformAccountsCatalog();
+        }
+        if (applySettings && isPlainObject(d.settings)) {
+            const s = d.settings;
+            if (s.themeColor && /^#[0-9a-fA-F]{3,8}$/.test(String(s.themeColor))) {
+                localStorage.setItem('nexus_theme_color', s.themeColor);
+                document.documentElement.style.setProperty('--primary', s.themeColor);
+            }
+            if (s.viewMode === 'list' || s.viewMode === 'grid') {
+                localStorage.setItem('nexus_view_mode', s.viewMode);
+            }
+            if (typeof s.booster === 'boolean') {
+                isGameBoosterEnabled = s.booster;
+                localStorage.setItem('nexus_game_booster', String(s.booster));
+            }
+            if (Array.isArray(s.boosterProcesses)) {
+                boosterProcesses = s.boosterProcesses;
+                saveBoosterProcesses();
+            }
+            if (typeof s.steamLaunchMode === 'string') {
+                steamLaunchMode = s.steamLaunchMode;
+                localStorage.setItem('nexus_steam_launch_mode', s.steamLaunchMode);
+                tauriInvoke('set_steam_launch_mode', { mode: s.steamLaunchMode }).catch(() => {});
+            }
+            if ((s.lang === 'ar' || s.lang === 'en') && s.lang !== currentLang) {
+                setLanguage(s.lang).catch(() => {});
+            }
         }
         return true;
     } catch (e) {
@@ -2534,13 +2790,49 @@ window.addEventListener('DOMContentLoaded', async () => {
 
 function initVramOptimizer() {
     const clearBtn = document.getElementById('clearShaderCacheBtn');
+    const clearLauncherBtn = document.getElementById('clearLauncherCacheBtn');
     const restartBtn = document.getElementById('restartGpuDriverBtn');
     const freedStats = document.getElementById('vramFreedStats');
     const freedText = document.getElementById('vramFreedText');
+
+    if (clearLauncherBtn) {
+        clearLauncherBtn.addEventListener('click', async () => {
+            if (!(await askConfirm(t('vram.confirm_launcher_cache'), { title: t('vram.clear_launcher_cache'), confirmText: t('modal.confirm') }))) return;
+            const orig = clearLauncherBtn.innerHTML;
+            clearLauncherBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${t('vram.clearing')}</span>`;
+            clearLauncherBtn.disabled = true;
+            try {
+                const result = await tauriInvoke('clear_launcher_caches');
+                if (result && result.success) {
+                    const mb = parseFloat(result.freedMB);
+                    const detail = Array.isArray(result.breakdown) && result.breakdown.length
+                        ? ' — ' + result.breakdown.map(b => `${b.launcher}: ${b.freedMB} MB`).join(' • ')
+                        : '';
+                    if (mb > 0 && freedStats && freedText) {
+                        freedText.innerText = `${t('vram.freed')} ${result.freedMB} MB${detail}`;
+                        freedStats.style.display = 'block';
+                        setTimeout(() => { freedStats.style.display = 'none'; }, 10000);
+                    }
+                    showToast(
+                        mb > 0 ? `${t('vram.freed')} ${result.freedMB} MB` : t('vram.no_files'),
+                        mb > 0 ? 'success' : 'info',
+                        { title: t('vram.clear_launcher_cache') }
+                    );
+                } else {
+                    showToast((result && result.error) || 'unknown', 'error', { title: t('common.error') });
+                }
+            } catch (e) {
+                showToast(e.message, 'error', { title: t('common.error') });
+            } finally {
+                clearLauncherBtn.innerHTML = orig;
+                clearLauncherBtn.disabled = false;
+            }
+        });
+    }
     
     if (clearBtn) {
         clearBtn.addEventListener('click', async () => {
-            if (!confirm(t('vram.confirm_cache'))) return;
+            if (!(await askConfirm(t('vram.confirm_cache'), { title: t('vram.clear_cache'), confirmText: t('modal.confirm') }))) return;
             
             const orig = clearBtn.innerHTML;
             clearBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${t('vram.clearing')}</span>`;
@@ -2575,7 +2867,7 @@ function initVramOptimizer() {
     
     if (restartBtn) {
         restartBtn.addEventListener('click', async () => {
-            if (!confirm(t('vram.confirm_driver'))) return;
+            if (!(await askConfirm(t('vram.confirm_driver'), { title: t('vram.restart_driver'), confirmText: t('modal.confirm') }))) return;
             
             const orig = restartBtn.innerHTML;
             restartBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${t('vram.restarting')}</span>`;
@@ -2906,6 +3198,48 @@ function launchPlatformApp(platform) {
     if (meta && meta.launch) meta.launch();
 }
 
+function askConfirm(message, { title = '', confirmText = '', danger = false } = {}) {
+    return new Promise((resolve) => {
+        document.getElementById('askConfirmOverlay')?.remove();
+        const overlay = document.createElement('div');
+        overlay.id = 'askConfirmOverlay';
+        overlay.className = 'modal-overlay active';
+        overlay.style.zIndex = '100002';
+        const heading = title || t('modal.confirm');
+        const okLabel = confirmText || t('modal.confirm');
+        const iconClass = danger ? 'fa-triangle-exclamation' : 'fa-circle-question';
+        const btnClass = danger ? 'btn btn-danger' : 'btn btn-primary';
+        overlay.innerHTML = `
+            <div class="modal" style="max-width: 440px;">
+                <div class="confirm-modal-header">
+                    <div class="confirm-modal-icon${danger ? ' confirm-modal-icon--danger' : ''}">
+                        <i class="fa-solid ${iconClass}"></i>
+                    </div>
+                    <h2 style="margin: 0; font-size: 1.1rem;">${escapeHtml(heading)}</h2>
+                </div>
+                <p class="confirm-modal-message">${escapeHtml(message)}</p>
+                <div class="modal-actions">
+                    <button class="btn" id="askConfirmCancel" type="button">${escapeHtml(t('modal.close'))}</button>
+                    <button class="${btnClass}" id="askConfirmOk" type="button">${escapeHtml(okLabel)}</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        const finish = (value) => {
+            document.removeEventListener('keydown', onKey);
+            overlay.remove();
+            resolve(value);
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') finish(false);
+        };
+        document.addEventListener('keydown', onKey);
+        overlay.querySelector('#askConfirmOk').addEventListener('click', () => finish(true));
+        overlay.querySelector('#askConfirmCancel').addEventListener('click', () => finish(false));
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) finish(false); });
+        setTimeout(() => overlay.querySelector('#askConfirmOk')?.focus(), 40);
+    });
+}
+
 // window.prompt() is not supported in Electron (it throws), so rename used to
 // fail silently. This is an in-app replacement that resolves with the entered
 // text, or null when cancelled.
@@ -2961,6 +3295,7 @@ function createPlatformAccountCard(platform, accName, meta, hasActiveSession, is
 
     const card = document.createElement('div');
     card.className = `account-card platform-session-card${pickMode ? ' account-card--pick' : ''}${hasActiveSession && !isCurrent ? ' account-card--other' : ''}${isCurrent ? ' active-account' : ''}`;
+    card.setAttribute('data-search', `${accName} ${meta.name} ${platform}`.toLowerCase());
     card.innerHTML = `
         <div class="card-header">
             <div class="profile-pic placeholder-pic" style="background: ${meta.color}; color: white; padding: 0;">
@@ -3142,8 +3477,8 @@ function bindPlatformAccountActions(sectionEl) {
             });
 
             popup.querySelector('.delete-platform-btn').addEventListener('click', async () => {
-                if (confirm(t('account.delete_confirm'))) {
-                    popup.remove();
+                popup.remove();
+                if (await askConfirm(t('account.delete_confirm'), { danger: true, confirmText: t('account.delete') })) {
                     await ipcRenderer.invoke('delete-platform-session', platform, accName);
                     removeFromPlatformCatalog(platform, accName);
                     const activeState = await ipcRenderer.invoke('get-platform-active-state');
@@ -3226,6 +3561,8 @@ async function renderPlatformAccountsSections() {
             bindPlatformAccountActions(section);
         }
         container.replaceChildren(...builtSections);
+        filterAccounts();
+        tauriInvoke('refresh_tray_menu').catch(() => {});
     } catch (e) {
         console.error('Error rendering platform accounts:', e);
     }

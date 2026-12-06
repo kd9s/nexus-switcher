@@ -56,7 +56,9 @@
     "rename": "إعادة تسمية",
     "rename_prompt": "اكتب الاسم الجديد للحساب:",
     "rename_exists": "هذا الاسم موجود بالفعل",
-    "rename_failed": "تعذر إعادة تسمية الحساب"
+    "rename_failed": "تعذر إعادة تسمية الحساب",
+    "search_placeholder": "ابحث عن حساب أو منصة...",
+    "no_search_results": "لا توجد حسابات مطابقة للبحث"
   },
   "launcher": {
     "launch": "تشغيل المنصة",
@@ -83,7 +85,12 @@
     "steam_online": "Steam يعمل",
     "steam_offline": "Steam متوقف",
     "offline_pick_account": "Steam مغلق — {n} حساب محفوظ. اختر حساباً من القائمة أدناه أو انزل لقسم Epic للتبديل.",
-    "show_accounts": "عرض الحسابات"
+    "show_accounts": "عرض الحسابات",
+    "launch_mode_label": "وضع التشغيل:",
+    "mode_normal": "عادي",
+    "mode_silent": "صامت",
+    "mode_nofriends": "بدون أصدقاء",
+    "mode_bigpicture": "Big Picture"
   },
   "game": {
     "free_games": "عروض الألعاب المجانية",
@@ -129,7 +136,12 @@
     "open_folder_desc": "استعراض ملفات النسخ الاحتياطي المحفوظة",
     "open_folder_btn": "فتح المجلد",
     "export": "تصدير إلى ملف",
+    "export_desc": "حفظ جميع إعداداتك وبياناتك في ملف واحد للنقل أو الفورمات",
+    "export_success": "تم تصدير ملف النسخة الاحتياطية بنجاح",
     "import": "استيراد من ملف",
+    "import_desc": "استعادة بياناتك وإعداداتك من ملف نسخة احتياطية سابق",
+    "import_confirm": "سيتم استيراد الحسابات والملاحظات وأوقات اللعب والإعدادات من الملف المختار فوق البيانات الحالية. متابعة؟",
+    "import_success": "تم استيراد النسخة الاحتياطية بنجاح!",
     "backing_up": "جاري النسخ...",
     "restoring": "جاري الاستعادة...",
     "success": "تمت العملية بنجاح",
@@ -165,6 +177,11 @@
     "current_version": "الإصدار الحالي",
     "latest_version": "أحدث إصدار",
     "download_update": "تحميل التحديث",
+    "install_update_now": "تحميل وتثبيت الآن",
+    "downloading_update": "جاري تنزيل التحديث...",
+    "launching_installer": "جاري تشغيل المثبّت...",
+    "view_on_github": "عرض على GitHub",
+    "update_download_failed": "تعذّر تحميل التحديث",
     "about": "حول البرنامج",
     "about_desc": "أداة متقدمة لإدارة حسابات الألعاب ومكتبة المنصات",
     "info": "معلومات",
@@ -254,6 +271,7 @@
     "title": "تخفيف VRAM",
     "desc": "تنظيف ذاكرة كرت الشاشة وذواكر التخزين المؤقت",
     "clear_cache": "تنظيف Shader Cache",
+    "clear_launcher_cache": "تنظيف كاش اللانشرات",
     "restart_driver": "إعادة تشغيل GPU",
     "clearing": "جاري التنظيف...",
     "restarting": "جاري إعادة التشغيل...",
@@ -261,6 +279,7 @@
     "freed": "تم تحرير",
     "driver_restarted": "تم إعادة تشغيل GPU Driver",
     "confirm_cache": "سيتم حذف ملفات Shader Cache. الألعاب قد تكون أبطأ في التحميل لأول مرة بعد التنظيف. متابعة؟",
+    "confirm_launcher_cache": "سيتم تنظيف كاش المتصفح والملفات المؤقتة لـ Steam وDiscord وEpic وغيرها دون المساس بحساباتك أو تسجيل الدخول. متابعة؟",
     "confirm_driver": "سيتم إعادة تشغيل GPU Driver. ستظهر الشاشة سوداء لثانية واحدة (طبيعي تماماً). متابعة؟",
     "no_files": "لا توجد ملفات كاش للتنظيف"
   },

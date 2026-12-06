@@ -351,3 +351,27 @@ pub fn open_folder(path: String) -> Value {
 pub fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_safe_account_names() {
+        assert!(is_safe_account_name("MainAccount"));
+        assert!(is_safe_account_name("حسابي الأول"));
+        assert!(is_safe_account_name("user_123-ok"));
+
+        assert!(!is_safe_account_name(""));
+        assert!(!is_safe_account_name("."));
+        assert!(!is_safe_account_name(".."));
+        assert!(!is_safe_account_name("../evil"));
+        assert!(!is_safe_account_name("bad/name"));
+        assert!(!is_safe_account_name("bad\\name"));
+        assert!(!is_safe_account_name("CON"));
+        assert!(!is_safe_account_name("nul.txt"));
+        assert!(!is_safe_account_name("trailing."));
+        assert!(!is_safe_account_name("trailing "));
+        assert!(!is_safe_account_name(&"a".repeat(81)));
+    }
+}

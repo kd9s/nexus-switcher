@@ -1,4 +1,4 @@
-use crate::storage::hidden_cmd;
+use crate::storage::{hidden_cmd, read_app_json};
 use crate::vdf::{get_ci, get_str_ci, parse_vdf, read_text_file, remove_vdf_user_block};
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -8,11 +8,82 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use winreg::enums::*;
 use winreg::RegKey;
 
 const STEAM_ID64_BASE: u64 = 76561197960265728;
+
+fn steam_launch_mode_state() -> &'static Mutex<String> {
+    static MODE: OnceLock<Mutex<String>> = OnceLock::new();
+    MODE.get_or_init(|| Mutex::new("normal".to_string()))
+}
+
+pub fn get_saved_steam_launch_mode() -> String {
+    steam_launch_mode_state()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| "normal".to_string())
+}
+
+#[tauri::command]
+pub fn set_steam_launch_mode(mode: String) {
+    let valid = match mode.as_str() {
+        "silent" | "bigpicture" | "nofriends" => mode,
+        _ => "normal".to_string(),
+    };
+    if let Ok(mut guard) = steam_launch_mode_state().lock() {
+        *guard = valid;
+    }
+}
+
+/// Returns sorted (account_name, display_label) pairs for Tray Quick-Switch.
+pub fn list_steam_accounts_for_tray() -> Vec<(String, String)> {
+    let mut by_account: HashMap<String, (String, String)> = HashMap::new();
+
+    // 1. Persisted catalog
+    let catalog = read_app_json("steam-accounts-catalog.json".to_string());
+    if let Some(obj) = catalog.as_object() {
+        for (_id, u) in obj {
+            let acc = get_str_ci(u, "AccountName").unwrap_or_default().trim().to_string();
+            if acc.is_empty() {
+                continue;
+            }
+            let persona = get_str_ci(u, "PersonaName").unwrap_or_default().trim().to_string();
+            let label = if !persona.is_empty() && !persona.eq_ignore_ascii_case(&acc) {
+                format!("{} ({})", persona, acc)
+            } else {
+                acc.clone()
+            };
+            by_account.insert(acc.to_ascii_lowercase(), (acc, label));
+        }
+    }
+
+    // 2. Live loginusers.vdf
+    if let Some(steam_path) = find_steam_path() {
+        let vdf_path = Path::new(&steam_path).join("config").join("loginusers.vdf");
+        if let Ok(content) = read_text_file(&vdf_path) {
+            for (_id, u) in parse_loginusers_map(&content) {
+                let acc = get_str_ci(&u, "AccountName").unwrap_or_default().trim().to_string();
+                if acc.is_empty() {
+                    continue;
+                }
+                let persona = get_str_ci(&u, "PersonaName").unwrap_or_default().trim().to_string();
+                let label = if !persona.is_empty() && !persona.eq_ignore_ascii_case(&acc) {
+                    format!("{} ({})", persona, acc)
+                } else {
+                    acc.clone()
+                };
+                by_account.insert(acc.to_ascii_lowercase(), (acc, label));
+            }
+        }
+    }
+
+    let mut list: Vec<(String, String)> = by_account.into_values().collect();
+    list.sort_by(|a, b| a.1.to_ascii_lowercase().cmp(&b.1.to_ascii_lowercase()));
+    list
+}
 
 fn resolve_steam_install(candidate: &str) -> Option<String> {
     let cleaned = candidate.trim().trim_end_matches(&['\\', '/'][..]);
@@ -300,7 +371,11 @@ pub fn build_game_ownership_map(id_to_account: HashMap<String, String>) -> Value
 }
 
 #[tauri::command]
-pub async fn switch_steam_account(account_name: String, app_id: Option<String>) -> Value {
+pub async fn switch_steam_account(
+    account_name: String,
+    app_id: Option<String>,
+    launch_mode: Option<String>,
+) -> Value {
     let clean_name: String = account_name
         .chars()
         .filter(|c| !matches!(c, '"' | '\r' | '\n' | '&' | '%'))
@@ -334,7 +409,20 @@ pub async fn switch_steam_account(account_name: String, app_id: Option<String>) 
     let _ = steam_key.set_value("RememberPassword", &1u32);
     let _ = steam_key.set_value("StartupMode", &0u32);
 
+    let mode = launch_mode.unwrap_or_else(get_saved_steam_launch_mode);
     let mut cmd = Command::new(&exe_path);
+    match mode.as_str() {
+        "silent" => {
+            cmd.arg("-silent");
+        }
+        "bigpicture" => {
+            cmd.arg("-bigpicture");
+        }
+        "nofriends" => {
+            cmd.args(["-nochatui", "-nofriendsui"]);
+        }
+        _ => {}
+    }
     if let Some(aid) = app_id {
         let digits: String = aid.chars().filter(|c| c.is_ascii_digit()).collect();
         if !digits.is_empty() {
@@ -342,7 +430,7 @@ pub async fn switch_steam_account(account_name: String, app_id: Option<String>) 
         }
     }
     match cmd.spawn() {
-        Ok(_) => json!({ "success": true, "accountName": clean_name }),
+        Ok(_) => json!({ "success": true, "accountName": clean_name, "launchMode": mode }),
         Err(e) => json!({ "success": false, "error": e.to_string() }),
     }
 }

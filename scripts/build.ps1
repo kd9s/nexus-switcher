@@ -50,5 +50,4 @@ if (Test-Path $nsisDir) {
 }
 
 Write-Host "`nBuild finished! Latest outputs in $distDir :"
-Get-ChildItem $distDir -Filter "*2.0.0*" | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize
-Get-Item (Join-Path $distDir "Nexus Switcher.exe") -ErrorAction SilentlyContinue | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize
+Get-ChildItem $distDir -Filter "*.exe" | Sort-Object LastWriteTime -Descending | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize
