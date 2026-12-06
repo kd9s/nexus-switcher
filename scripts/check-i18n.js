@@ -1,10 +1,10 @@
-// Dev helper: cross-check i18n keys used in code vs defined in JSON files.
+// Dev helper: cross-check i18n keys used in ui/ vs defined in ui/i18n/*.json.
 const fs = require('fs');
 const path = require('path');
-const root = path.join(__dirname, '..');
+const uiDir = path.join(__dirname, '..', 'ui');
 
-const ar = JSON.parse(fs.readFileSync(path.join(root, 'i18n/ar.json'), 'utf8'));
-const en = JSON.parse(fs.readFileSync(path.join(root, 'i18n/en.json'), 'utf8'));
+const ar = JSON.parse(fs.readFileSync(path.join(uiDir, 'i18n/ar.json'), 'utf8'));
+const en = JSON.parse(fs.readFileSync(path.join(uiDir, 'i18n/en.json'), 'utf8'));
 
 const flat = (o, p = '') =>
   Object.entries(o).flatMap(([k, v]) =>
@@ -15,8 +15,8 @@ const arK = new Set(flat(ar));
 const enK = new Set(flat(en));
 
 const code =
-  fs.readFileSync(path.join(root, 'app.js'), 'utf8') +
-  fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  fs.readFileSync(path.join(uiDir, 'app.js'), 'utf8') +
+  fs.readFileSync(path.join(uiDir, 'index.html'), 'utf8');
 
 const used = new Set(
   [...code.matchAll(/\bt\('([a-z0-9_.]+)'/g)]
@@ -38,3 +38,4 @@ console.log('missing in ar.json:', missAr.length ? missAr : 'none');
 console.log('missing in en.json:', missEn.length ? missEn : 'none');
 console.log('ar-only keys:', arOnly.length ? arOnly : 'none');
 console.log('en-only keys:', enOnly.length ? enOnly : 'none');
+if (missAr.length || missEn.length || arOnly.length || enOnly.length) process.exit(1);

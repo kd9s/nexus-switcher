@@ -1,12 +1,46 @@
-const { ipcRenderer } = require('electron');
-const fs = require('fs');
-const path = require('path');
-const vdf = require('vdf-parser');
-const { exec } = require('child_process');
-const os = require('os');
+const tauriInvoke = (cmd, args = {}) => window.__TAURI__.core.invoke(cmd, args);
+const tauriListen = (event, cb) => window.__TAURI__.event.listen(event, (e) => cb(null, e.payload));
+
+const ipcRenderer = {
+    invoke: (channel, ...args) => {
+        switch (channel) {
+            case 'set-tray-lang': return tauriInvoke('set_tray_lang', { lang: args[0] });
+            case 'get-steam-path': return tauriInvoke('get_steam_path');
+            case 'set-autostart': return tauriInvoke('set_autostart', { enable: Boolean(args[0]) });
+            case 'get-autostart': return tauriInvoke('get_autostart');
+            case 'encrypt-data': return tauriInvoke('encrypt_data', { plaintext: String(args[0] ?? '') });
+            case 'decrypt-data': return tauriInvoke('decrypt_data', { base64data: String(args[0] ?? '') });
+            case 'encryption-available': return tauriInvoke('is_encryption_available');
+            case 'save-platform-session': return tauriInvoke('save_platform_session', { platform: args[0], accountName: args[1] });
+            case 'switch-platform-session': return tauriInvoke('switch_platform_session', { platform: args[0], accountName: args[1] });
+            case 'launch-platform': return tauriInvoke('launch_platform', { platform: args[0] });
+            case 'platform-prepare-new-account': return tauriInvoke('platform_prepare_new_account', { platform: args[0] });
+            case 'is-platform-running': return tauriInvoke('is_platform_running', { platform: args[0] });
+            case 'get-platform-active-state': return tauriInvoke('get_platform_active_state');
+            case 'set-platform-active-state': return tauriInvoke('set_platform_active_state', { platform: args[0], accountName: args[1] ?? null });
+            case 'get-platform-sessions': return tauriInvoke('get_platform_sessions');
+            case 'delete-platform-session': return tauriInvoke('delete_platform_session', { platform: args[0], accountName: args[1] });
+            case 'rename-platform-session': return tauriInvoke('rename_platform_session', { platform: args[0], oldName: args[1], newName: args[2] });
+            case 'get-system-stats': return tauriInvoke('get_system_stats');
+            case 'get-gpu-stats': return tauriInvoke('get_gpu_stats');
+            case 'check-updates': return tauriInvoke('check_updates');
+            case 'open-external': return tauriInvoke('open_external', { url: String(args[0] ?? '') });
+            case 'app-version': return tauriInvoke('app_version');
+            case 'is-process-running': return tauriInvoke('is_process_running', { processName: String(args[0] ?? '') });
+            case 'list-running-games': return tauriInvoke('list_running_games');
+            case 'user-data-path': return tauriInvoke('user_data_path');
+            case 'get-steam-status': return tauriInvoke('get_steam_status');
+            case 'clear-shader-cache': return tauriInvoke('clear_shader_cache');
+            case 'restart-gpu-driver': return tauriInvoke('restart_gpu_driver');
+            default: return Promise.reject(new Error(`Unknown IPC channel: ${channel}`));
+        }
+    },
+    on: (event, cb) => tauriListen(event, cb)
+};
 
 let steamPath = '';
 let loginUsers = {};
+let steamAvatars = {};
 let steamAccountsCatalog = {};
 let steamCatalogFile = '';
 let platformAccountsCatalog = {};
@@ -16,18 +50,10 @@ let isSwitchingPlatform = false;
 
 const PLATFORM_META = {
     epic: { name: 'Epic Games', icon: 'fa-solid fa-e', color: '#313131', launch: () => ipcRenderer.invoke('launch-platform', 'epic') },
-    riot: { name: 'Riot Games', icon: 'fa-solid fa-r', color: '#eb0029', launch: () => {
-        const riotPath = 'C:\\Riot Games\\Riot Client\\RiotClientServices.exe';
-        if (fs.existsSync(riotPath)) exec(`start "" "${riotPath}"`);
-        else exec('start riotclient://');
-    }},
-    ea: { name: 'EA App', icon: 'fa-solid fa-gamepad', color: '#ff4747', launch: () => {
-        const eaPath = 'C:\\Program Files\\Electronic Arts\\EA Desktop\\EA Desktop\\EADesktop.exe';
-        if (fs.existsSync(eaPath)) exec(`start "" "${eaPath}"`);
-        else exec('start origin2://');
-    }},
-    ubisoft: { name: 'Ubisoft Connect', icon: 'fa-solid fa-u', color: '#0070ff', launch: () => exec('start uplay://') },
-    battlenet: { name: 'Battle.net', icon: 'fa-brands fa-battle-net', color: '#00a4e4', launch: () => exec('start battlenet://') },
+    riot: { name: 'Riot Games', icon: 'fa-solid fa-r', color: '#eb0029', launch: () => ipcRenderer.invoke('launch-platform', 'riot') },
+    ea: { name: 'EA App', icon: 'fa-solid fa-gamepad', color: '#ff4747', launch: () => ipcRenderer.invoke('launch-platform', 'ea') },
+    ubisoft: { name: 'Ubisoft Connect', icon: 'fa-solid fa-u', color: '#0070ff', launch: () => ipcRenderer.invoke('launch-platform', 'ubisoft') },
+    battlenet: { name: 'Battle.net', icon: 'fa-brands fa-battle-net', color: '#00a4e4', launch: () => ipcRenderer.invoke('launch-platform', 'battlenet') },
     discord: { name: 'Discord', icon: 'fa-brands fa-discord', color: '#5865F2', launch: () => ipcRenderer.invoke('launch-platform', 'discord') },
     discord_canary: { name: 'Discord Canary', icon: 'fa-brands fa-discord', color: '#eab308', launch: () => ipcRenderer.invoke('launch-platform', 'discord_canary') }
 };
@@ -46,68 +72,39 @@ let playtimeData = {};
 // Account stats: steamId -> { gameCount, walletBalance }
 let accountStats = {};
 
-// ===== Encrypted file I/O =====
-const ENCRYPTED_PREFIX = 'NEXUS_ENC:';
-
-async function readEncryptedJson(filePath, fallback = {}) {
+// ===== Encrypted file I/O (handled natively in Rust) =====
+async function readEncryptedJson(fileName, fallback = {}) {
     try {
-        if (!fs.existsSync(filePath)) return fallback;
-        const content = fs.readFileSync(filePath, 'utf-8').trim();
-        if (!content) return fallback;
-        if (content.startsWith(ENCRYPTED_PREFIX)) {
-            const result = await ipcRenderer.invoke('decrypt-data', content.substring(ENCRYPTED_PREFIX.length));
-            if (result.success && result.data) return JSON.parse(result.data);
-            return fallback;
-        }
-        return JSON.parse(content);
-    } catch(e) { console.error('readEncryptedJson:', filePath, e); return fallback; }
-}
-
-async function copyTreeBestEffort(src, dest) {
-    if (!fs.existsSync(src)) return 0;
-    await fs.promises.mkdir(dest, { recursive: true });
-    const entries = await fs.promises.readdir(src, { withFileTypes: true });
-    let copied = 0;
-    for (const entry of entries) {
-        const from = path.join(src, entry.name);
-        const to = path.join(dest, entry.name);
-        try {
-            if (entry.isDirectory()) copied += await copyTreeBestEffort(from, to);
-            else if (entry.isFile()) {
-                await fs.promises.writeFile(to, await fs.promises.readFile(from));
-                copied++;
-            }
-        } catch (e) {
-            console.error('copy skipped', from, e.message);
-        }
+        const res = await tauriInvoke('read_app_json', { fileName });
+        return res !== null && res !== undefined ? res : fallback;
+    } catch (e) {
+        console.error('readEncryptedJson:', fileName, e);
+        return fallback;
     }
-    return copied;
 }
 
-async function writeEncryptedJson(filePath, data) {
+async function writeEncryptedJson(fileName, data) {
     try {
-        const json = JSON.stringify(data, null, 2);
         const useEncryption = localStorage.getItem('nexus_encryption') === 'true';
-        if (useEncryption) {
-            const result = await ipcRenderer.invoke('encrypt-data', json);
-            if (result.success) {
-                fs.writeFileSync(filePath, ENCRYPTED_PREFIX + result.data, 'utf-8');
-                return;
-            }
-        }
-        fs.writeFileSync(filePath, json, 'utf-8');
-    } catch(e) { console.error('writeEncryptedJson:', filePath, e); }
+        await tauriInvoke('write_app_json', { fileName, data, useEncryption });
+    } catch (e) {
+        console.error('writeEncryptedJson:', fileName, e);
+    }
 }
 
 // ===== i18n System =====
 let currentLang = localStorage.getItem('nexus_lang') || 'ar';
 let translations = {};
 
-function loadTranslations() {
+async function loadTranslations() {
     try {
-        const langFile = path.join(__dirname, 'i18n', `${currentLang}.json`);
-        translations = JSON.parse(fs.readFileSync(langFile, 'utf-8'));
-    } catch(e) {
+        const res = await fetch(`i18n/${currentLang}.json`);
+        if (res.ok) {
+            translations = await res.json();
+        } else {
+            translations = {};
+        }
+    } catch (e) {
         console.error('Failed to load translations:', e);
         translations = {};
     }
@@ -123,10 +120,10 @@ function t(key, fallback) {
     return typeof val === 'string' ? val : (fallback || key);
 }
 
-function setLanguage(lang) {
+async function setLanguage(lang) {
     currentLang = lang;
     localStorage.setItem('nexus_lang', lang);
-    loadTranslations();
+    await loadTranslations();
     document.documentElement.setAttribute('lang', lang);
     document.documentElement.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
     applyTranslations();
@@ -164,37 +161,15 @@ function applyTranslations() {
     });
 }
 
-loadTranslations();
-
 async function initDataStorage() {
-    const userData = await ipcRenderer.invoke('user-data-path');
-    const dataDir = path.join(userData, 'nexus-data');
-    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    await loadTranslations();
 
-    coversFile = path.join(dataDir, 'customCovers.json');
-    gameAccountsFile = path.join(dataDir, 'gameAccounts.json');
-    accountNotesFile = path.join(dataDir, 'accountNotes.json');
-    playtimeFile = path.join(dataDir, 'playtime.json');
-    steamCatalogFile = path.join(dataDir, 'steam-accounts-catalog.json');
-    platformCatalogFile = path.join(dataDir, 'platform-accounts-catalog.json');
-
-    const legacyFiles = [
-        ['customCovers.json', coversFile],
-        ['gameAccounts.json', gameAccountsFile],
-        ['accountNotes.json', accountNotesFile],
-        ['playtime.json', playtimeFile]
-    ];
-    for (const [name, dest] of legacyFiles) {
-        const legacy = path.join(__dirname, name);
-        if (!fs.existsSync(legacy)) continue;
-        try {
-            const legacySize = fs.statSync(legacy).size;
-            const destSize = fs.existsSync(dest) ? fs.statSync(dest).size : 0;
-            if (legacySize > 0 && destSize < legacySize) {
-                fs.copyFileSync(legacy, dest);
-            }
-        } catch (e) {}
-    }
+    coversFile = 'customCovers.json';
+    gameAccountsFile = 'gameAccounts.json';
+    accountNotesFile = 'accountNotes.json';
+    playtimeFile = 'playtime.json';
+    steamCatalogFile = 'steam-accounts-catalog.json';
+    platformCatalogFile = 'platform-accounts-catalog.json';
 
     customCovers = asPlainObject(await readEncryptedJson(coversFile, {}));
     gameAccounts = asPlainObject(await readEncryptedJson(gameAccountsFile, {}));
@@ -235,7 +210,7 @@ function startGameSession(gameId, gameName, exeName) {
     const session = {
         startTime: Date.now(),
         gameName,
-        exeName: exeName ? path.basename(exeName).toLowerCase() : null,
+        exeName: exeName ? String(exeName).split(/[\\/]/).pop().toLowerCase() : null,
         processCheckInterval: null
     };
     activeGameSessions[gameId] = session;
@@ -309,15 +284,13 @@ window.addEventListener('beforeunload', () => {
     for (const gameId in activeGameSessions) endGameSession(gameId);
 });
 
-// Get the ACTUAL currently logged-in Steam account from registry (more reliable than MostRecent flag)
-function getCurrentSteamAccount() {
-    return new Promise((resolve) => {
-        exec('reg query "HKCU\\Software\\Valve\\Steam" /v AutoLoginUser', (err, stdout) => {
-            if (err) return resolve(null);
-            const match = stdout.match(/AutoLoginUser\s+REG_SZ\s+(.+)/);
-            resolve(match ? match[1].trim() : null);
-        });
-    });
+// Get the ACTUAL currently logged-in Steam account from registry (native Rust)
+async function getCurrentSteamAccount() {
+    try {
+        return await tauriInvoke('get_current_steam_account');
+    } catch (e) {
+        return null;
+    }
 }
 
 function findAccountNameInUsers(users, accountName) {
@@ -369,9 +342,8 @@ async function getActiveSteamSession(users) {
 let gameOwnershipMap = {};
 let _ownershipMapCacheKey = '';
 
-// Build a complete game ownership map + account stats by scanning userdata + localconfig
-function buildGameOwnershipMap() {
-    // This scan is expensive (steam/userdata can be huge). Only rebuild when inputs change.
+// Build a complete game ownership map + account stats in native Rust
+async function buildGameOwnershipMap() {
     const idsKey = Object.keys(loginUsers || {}).sort().join(',');
     const cacheKey = `${steamPath || ''}|${idsKey}`;
     if (cacheKey === _ownershipMapCacheKey) {
@@ -381,87 +353,24 @@ function buildGameOwnershipMap() {
     gameOwnershipMap = {};
     accountStats = {};
     if (!steamPath || Object.keys(loginUsers).length === 0) return;
-    
-    const userdataDir = path.join(steamPath, 'userdata');
-    if (!fs.existsSync(userdataDir)) return;
-    
-    let userFolders;
-    try { userFolders = fs.readdirSync(userdataDir); } catch(e) { return; }
-    
-    for (const folder of userFolders) {
-        const accountId32 = folder;
-        if (isNaN(accountId32) || accountId32 === '0') continue;
-        
-        const steamId64 = (BigInt(accountId32) + BigInt("76561197960265728")).toString();
-        if (!loginUsers[steamId64]) continue;
-        const accountName = loginUsers[steamId64].AccountName;
-        
-        // Initialize stats for this account
-        accountStats[steamId64] = { gameCount: 0, walletBalance: null, walletCurrency: null, gameIds: new Set() };
-        
-        const userPath = path.join(userdataDir, folder);
-        try {
-            if (!fs.statSync(userPath).isDirectory()) continue;
-        } catch(e) { continue; }
-        
-        // Method 1: Scan app subfolders in userdata/<id32>/
-        try {
-            const appFolders = fs.readdirSync(userPath);
-            for (const appId of appFolders) {
-                if (isNaN(appId) || appId === '7' || appId === '0') continue;
-                accountStats[steamId64].gameIds.add(appId);
-                if (!gameOwnershipMap[appId]) {
-                    gameOwnershipMap[appId] = accountName;
-                }
-            }
-        } catch(e) {}
-        
-        // Method 2: Parse localconfig.vdf for apps + wallet info
-        try {
-            const localConfigPath = path.join(userPath, 'config', 'localconfig.vdf');
-            if (fs.existsSync(localConfigPath)) {
-                const configContent = readTextFile(localConfigPath);
-                const parsed = vdf.parse(configContent);
-                const root = parsed.UserLocalConfigStore || parsed.userLocalConfigStore || {};
-                const software = root.Software || root.software || {};
-                const valve = software.Valve || software.valve || {};
-                const steam = valve.Steam || valve.steam || {};
-                const apps = steam.apps || steam.Apps || {};
-                for (const appId in apps) {
-                    if (appId === '0') continue;
-                    accountStats[steamId64].gameIds.add(appId);
-                    if (!gameOwnershipMap[appId]) {
-                        gameOwnershipMap[appId] = accountName;
-                    }
-                }
-                
-                // Try to extract wallet/currency info from various possible locations
-                const candidates = [
-                    root.WalletBalance, root.walletbalance,
-                    steam.WalletBalance, steam.walletbalance,
-                    root.System?.WalletBalance,
-                    steam.News?.WalletBalance
-                ].filter(v => v !== undefined);
-                if (candidates.length > 0) {
-                    accountStats[steamId64].walletBalance = candidates[0];
-                }
-                
-                // Look for currency in News or System
-                const currencyCandidates = [
-                    root.System?.PreferredCurrency,
-                    steam.News?.WalletCurrency,
-                    steam.NotifyAvailableGames?.Currency
-                ].filter(v => v !== undefined);
-                if (currencyCandidates.length > 0) {
-                    accountStats[steamId64].walletCurrency = currencyCandidates[0];
-                }
-            }
-        } catch(e) {}
-        
-        accountStats[steamId64].gameCount = accountStats[steamId64].gameIds.size;
-        delete accountStats[steamId64].gameIds; // free memory after counting
+
+    const idToAccount = {};
+    for (const steamId of Object.keys(loginUsers)) {
+        if (loginUsers[steamId] && loginUsers[steamId].AccountName) {
+            idToAccount[steamId] = loginUsers[steamId].AccountName;
+        }
     }
-    
+
+    try {
+        const res = await tauriInvoke('build_game_ownership_map', { idToAccount });
+        if (res && typeof res === 'object') {
+            gameOwnershipMap = asPlainObject(res.ownershipMap);
+            accountStats = asPlainObject(res.accountStats);
+        }
+    } catch (e) {
+        console.error('[Ownership Map] Rust scan failed:', e);
+    }
+
     _ownershipMapCacheKey = cacheKey;
     console.log(`[Ownership Map] Rebuilt: ${Object.keys(gameOwnershipMap).length} game-account links`);
 }
@@ -536,21 +445,23 @@ function saveBoosterProcesses() {
     localStorage.setItem('nexus_booster_processes', JSON.stringify(boosterProcesses));
 }
 
-function getMemoryInfo() {
-    const total = os.totalmem();
-    const free = os.freemem();
-    const used = total - free;
-    const percent = Math.round((used / total) * 100);
-    return {
-        totalGB: (total / 1073741824).toFixed(1),
-        usedGB: (used / 1073741824).toFixed(1),
-        freeGB: (free / 1073741824).toFixed(1),
-        percent
-    };
+async function getMemoryInfo() {
+    try {
+        const stats = await ipcRenderer.invoke('get-system-stats');
+        if (stats && stats.ram) {
+            return {
+                totalGB: stats.ram.totalGB,
+                usedGB: stats.ram.usedGB,
+                freeGB: stats.ram.freeGB || '0.0',
+                percent: stats.ram.usagePercent
+            };
+        }
+    } catch (e) {}
+    return { totalGB: '0.0', usedGB: '0.0', freeGB: '0.0', percent: 0 };
 }
 
-function updateMemoryUI() {
-    const mem = getMemoryInfo();
+async function updateMemoryUI() {
+    const mem = await getMemoryInfo();
     const memText = document.getElementById('memoryUsageText');
     const memBar = document.getElementById('memoryBar');
     if (memText) memText.textContent = `${mem.usedGB} GB / ${mem.totalGB} GB (${mem.percent}%)`;
@@ -566,29 +477,21 @@ function updateMemoryUI() {
     }
 }
 
-function runGameBoost() {
-    return new Promise((resolve) => {
-        const memBefore = getMemoryInfo();
-        const enabledProcesses = boosterProcesses.filter(p => p.enabled);
-        if (enabledProcesses.length === 0) return resolve({ freed: 0, killed: 0 });
-
-        const names = enabledProcesses
-            .map(p => textValue(p.name).replace(/"/g, ''))
-            .filter(name => /^[\w.\- ]+\.exe$/i.test(name));
-        if (names.length === 0) return resolve({ freed: 0, killed: 0 });
-        const processNames = names.map(name => `/IM "${name}"`).join(' ');
-        exec(`taskkill /F ${processNames}`, () => {
-            // Flush standby memory via PowerShell (best-effort)
-            exec('powershell -Command "[System.GC]::Collect()"', () => {
-                setTimeout(() => {
-                    const memAfter = getMemoryInfo();
-                    const freedMB = Math.max(0, Math.round((parseFloat(memBefore.usedGB) - parseFloat(memAfter.usedGB)) * 1024));
-                    updateMemoryUI();
-                    resolve({ freed: freedMB, killed: names.length });
-                }, 1500);
-            });
-        });
-    });
+async function runGameBoost() {
+    const enabledProcesses = boosterProcesses.filter(p => p.enabled);
+    if (enabledProcesses.length === 0) return { freed: 0, killed: 0 };
+    const names = enabledProcesses
+        .map(p => textValue(p.name).replace(/"/g, ''))
+        .filter(name => /^[\w.\- ]+\.exe$/i.test(name));
+    if (names.length === 0) return { freed: 0, killed: 0 };
+    try {
+        const result = await tauriInvoke('run_game_boost', { processNames: names });
+        await updateMemoryUI();
+        return result || { freed: 0, killed: 0 };
+    } catch (e) {
+        console.error('runGameBoost:', e);
+        return { freed: 0, killed: 0 };
+    }
 }
 
 function showBoostStats(freed, killed) {
@@ -632,6 +535,7 @@ function renderBoosterProcessList() {
 
 document.addEventListener('DOMContentLoaded', async () => {
     await appInitPromise;
+    applyTranslations();
     ipcRenderer.invoke('set-tray-lang', currentLang).catch(() => {});
 
     // Nav menu switching
@@ -686,13 +590,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const platform = btn.getAttribute('data-platform');
             btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('launcher.launching')}`;
 
-            if (platform === 'steam') {
-                exec('start steam://');
-            } else if (platform === 'xbox') {
-                exec('start xbox:');
-            } else {
-                ipcRenderer.invoke('launch-platform', platform).catch((e) => console.error(e));
-            }
+            ipcRenderer.invoke('launch-platform', platform).catch((e) => console.error(e));
 
             setTimeout(() => {
                 btn.innerHTML = btn.getAttribute('data-launch-label') || t('launcher.launch');
@@ -708,13 +606,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (btnOpenBackupFolder) {
         btnOpenBackupFolder.addEventListener('click', () => {
-            const backupDir = path.join(os.homedir(), 'Documents', 'NexusSteamBackup');
-            try {
-                if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
-                exec(`explorer "${backupDir}"`);
-            } catch (e) {
-                console.error(e);
-            }
+            tauriInvoke('open_backup_folder').catch((e) => console.error(e));
         });
     }
 
@@ -746,34 +638,28 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (btnRestore) {
         btnRestore.addEventListener('click', async () => {
-            const backupDir = path.join(os.homedir(), 'Documents', 'NexusSteamBackup');
             const setStatus = (text, color) => {
                 if (!backupStatus) return;
                 backupStatus.innerText = text;
                 if (color) backupStatus.style.color = color;
             };
-            if (!fs.existsSync(backupDir)) {
-                setStatus(t('backup.steam_no_backup'), 'var(--danger)');
-                return;
-            }
-            
+
             btnRestore.disabled = true;
             btnRestore.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('backup.restoring')}`;
             setStatus(t('backup.steam_restoring'));
-            
+
             const restoreBtnHtml = `<i class="fa-solid fa-rotate-left"></i> <span data-i18n="backup.steam_restore_btn">${t('backup.steam_restore_btn')}</span>`;
             try {
-                let steamRestored = false;
-                if (steamPath) {
-                    await new Promise((resolve) => {
-                        exec('taskkill /F /IM steam.exe /IM steamwebhelper.exe /T', () => resolve());
-                    });
-                    const configCopied = await copyTreeBestEffort(path.join(backupDir, 'config'), path.join(steamPath, 'config'));
-                    const userCopied = await copyTreeBestEffort(path.join(backupDir, 'userdata'), path.join(steamPath, 'userdata'));
-                    steamRestored = !!(configCopied || userCopied);
+                const res = await tauriInvoke('restore_backup');
+                if (!res || !res.success) {
+                    if (res && res.error === 'no_backup') {
+                        setStatus(t('backup.steam_no_backup'), 'var(--danger)');
+                        return;
+                    }
+                    throw new Error((res && res.error) || 'nothing restored');
                 }
-                const appRestored = restoreAppAutoBackup(backupDir);
-                if (!steamRestored && !appRestored) throw new Error('nothing restored');
+                const appRestored = applyRestoredBackupData(res.appBackupData);
+                if (!res.steamRestored && !appRestored) throw new Error('nothing restored');
 
                 setStatus(t('backup.steam_restore_success'), 'var(--success)');
                 showToast(t('toast.restore_success'), 'success');
@@ -1193,10 +1079,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Manual Boost Button
     if (manualBoostBtn) {
         manualBoostBtn.addEventListener('click', async () => {
+            const origHtml = manualBoostBtn.innerHTML;
             manualBoostBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${t('game.boosting')}`;
             manualBoostBtn.style.pointerEvents = 'none';
-            const result = await runGameBoost();
-            showBoostStats(result.freed, result.killed);
+            try {
+                const result = await runGameBoost();
+                showBoostStats(result.freed, result.killed);
+            } finally {
+                manualBoostBtn.innerHTML = origHtml;
+                manualBoostBtn.style.pointerEvents = 'all';
+            }
         });
     }
 
@@ -1292,79 +1184,12 @@ function asPlainObject(value) {
     return isPlainObject(value) ? value : {};
 }
 
-function removeVdfUserBlock(content, steamId) {
-    const id = textValue(steamId).replace(/[^\d]/g, '');
-    if (!id) return null;
-    const nl = content.includes('\r\n') ? '\r\n' : '\n';
-    const lines = content.split(/\r?\n/);
-    const idLine = new RegExp(`^\\s*"${id}"\\s*$`);
-    const out = [];
-    let skipping = false;
-    let depth = 0;
-    let removed = false;
-    for (const line of lines) {
-        if (!skipping && idLine.test(line)) {
-            skipping = true;
-            depth = 0;
-            removed = true;
-            continue;
-        }
-        if (skipping) {
-            for (const ch of line) {
-                if (ch === '{') depth++;
-                else if (ch === '}') depth--;
-            }
-            if (depth <= 0 && line.includes('}')) skipping = false;
-            continue;
-        }
-        out.push(line);
-    }
-    return removed ? out.join(nl) : null;
-}
-
-function steamLibraryRoots() {
-    const roots = [];
-    const push = (candidate) => {
-        const clean = textValue(candidate).trim().replace(/[\\/]+$/, '');
-        if (!clean || !fs.existsSync(clean)) return;
-        if (roots.some(root => root.toLowerCase() === clean.toLowerCase())) return;
-        roots.push(clean);
-    };
-    if (steamPath) push(steamPath);
-    if (!steamPath) return roots;
-    try {
-        const libraryFoldersPath = path.join(steamPath, 'steamapps', 'libraryfolders.vdf');
-        if (!fs.existsSync(libraryFoldersPath)) return roots;
-        const libVdf = vdf.parse(readTextFile(libraryFoldersPath));
-        const folders = libVdf.libraryfolders || libVdf.LibraryFolders || libVdf.libraryFolders || {};
-        if (folders && typeof folders === 'object') {
-            for (const key of Object.keys(folders)) {
-                const lib = folders[key];
-                push(typeof lib === 'string' ? lib : (lib && (lib.path || lib.Path)));
-            }
-        }
-    } catch (e) {
-        console.error('steamLibraryRoots', e);
-    }
-    return roots;
-}
-
-function readTextFile(filePath) {
-    const buf = fs.readFileSync(filePath);
-    if (buf.length >= 2 && buf[0] === 0xFF && buf[1] === 0xFE) return buf.toString('utf16le');
-    if (buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF) return buf.toString('utf8').replace(/^\uFEFF/, '');
-    if (buf.length > 8 && buf[1] === 0 && buf[3] === 0 && buf[5] === 0) return buf.toString('utf16le');
-    return buf.toString('utf8');
-}
-
 function normalizeSteamUsers(users) {
     if (!users || typeof users !== 'object' || Array.isArray(users)) return {};
     const result = {};
     for (const steamId of Object.keys(users)) {
         const u = users[steamId];
         if (!u || typeof u !== 'object') continue;
-        // vdf-parser turns numeric-looking names into numbers. Calling
-        // toLowerCase/localeCompare on those throws and blanks the account list.
         const accountName = textValue(u.AccountName).trim();
         if (!accountName) continue;
         result[steamId] = {
@@ -1377,17 +1202,6 @@ function normalizeSteamUsers(users) {
         };
     }
     return result;
-}
-
-function parseLoginUsersFromVdf(vdfContent) {
-    try {
-        const parsed = vdf.parse(vdfContent);
-        if (parsed.users) return normalizeSteamUsers(parsed.users);
-        if (parsed.Users) return normalizeSteamUsers(parsed.Users);
-        return normalizeSteamUsers(parsed);
-    } catch (e) {
-        return {};
-    }
 }
 
 function saveSteamAccountsCatalog() {
@@ -1442,13 +1256,6 @@ function buildDisplayUsers(freshUsers) {
 
 function snapshotSteamAccountsBeforeSwitch() {
     persistCatalogFromUsers(loginUsers);
-    if (!steamPath) return;
-    const vdfPath = path.join(steamPath, 'config', 'loginusers.vdf');
-    if (!fs.existsSync(vdfPath)) return;
-    try {
-        const content = readTextFile(vdfPath);
-        persistCatalogFromUsers(parseLoginUsersFromVdf(content));
-    } catch (e) {}
     runAutoBackup({ includeSteam: false }).catch(() => {});
 }
 
@@ -1473,35 +1280,28 @@ async function loadSteamAccounts() {
         return;
     }
 
-    const vdfPath = path.join(steamPath, 'config', 'loginusers.vdf');
-
-    // A locked or unreadable loginusers.vdf must not hide accounts already saved
-    // in the catalog. Render whatever we can.
     let freshUsers = {};
     try {
-        if (fs.existsSync(vdfPath)) {
-            freshUsers = parseLoginUsersFromVdf(readTextFile(vdfPath));
-        }
+        freshUsers = normalizeSteamUsers(await tauriInvoke('load_steam_vdf_users'));
     } catch (error) {
         console.error('Error reading loginusers.vdf:', error);
     }
     loginUsers = buildDisplayUsers(freshUsers);
+    try {
+        steamAvatars = asPlainObject(await tauriInvoke('get_steam_avatars', { steamIds: Object.keys(loginUsers) }));
+    } catch (e) {
+        steamAvatars = {};
+    }
     await renderAccountsGrid(loginUsers);
 }
 
 function getAccountAvatarHtml(steamId, personaName) {
     const initial = (textValue(personaName) || '?').charAt(0).toUpperCase();
-    let avatarHtml = `<span>${initial}</span>`;
-    if (steamPath) {
-        const avatarPath = path.join(steamPath, 'config', 'avatarcache', `${steamId}.png`);
-        if (fs.existsSync(avatarPath)) {
-            try {
-                const base64Data = fs.readFileSync(avatarPath, 'base64');
-                avatarHtml = `<img src="data:image/png;base64,${base64Data}" alt="">`;
-            } catch (e) {}
-        }
+    const dataUrl = steamAvatars[steamId];
+    if (dataUrl && typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+        return `<img src="${dataUrl}" alt="">`;
     }
-    return avatarHtml;
+    return `<span>${initial}</span>`;
 }
 
 function renderSessionHero(heroEl, session, users, hasActiveSession, accountCount = 0) {
@@ -1587,7 +1387,7 @@ function renderSessionHero(heroEl, session, users, hasActiveSession, accountCoun
                 </div>
             </div>
         </div>`;
-    document.getElementById('openSteamLoginBtn')?.addEventListener('click', () => exec('start steam://'));
+    document.getElementById('openSteamLoginBtn')?.addEventListener('click', () => ipcRenderer.invoke('launch-platform', 'steam'));
     document.getElementById('scrollToAccountsBtn')?.addEventListener('click', () => {
         const label = document.getElementById('accountsSectionLabel');
         const target = label && label.style.display !== 'none' ? label : document.getElementById('accountsGrid');
@@ -1672,7 +1472,8 @@ async function renderAccountsGrid(users) {
     if (sectionLabel) sectionLabel.style.display = 'none';
     grid.classList.add('accounts-grid--with-hero');
 
-    buildGameOwnershipMap();
+    await buildGameOwnershipMap();
+    if (renderSeq !== _accountsRenderSeq) return;
 
     const steamIds = Object.keys(users);
 
@@ -1692,7 +1493,7 @@ async function renderAccountsGrid(users) {
                         </div>
                     </div>
                 </div>`;
-            document.getElementById('openSteamLoginBtn')?.addEventListener('click', () => exec('start steam://'));
+            document.getElementById('openSteamLoginBtn')?.addEventListener('click', () => ipcRenderer.invoke('launch-platform', 'steam'));
         }
         if (headerDesc) headerDesc.textContent = t('steam.no_session_desc');
         return;
@@ -1874,246 +1675,79 @@ async function deleteSteamAccount(steamId) {
     delete steamAccountsCatalog[steamId];
     saveSteamAccountsCatalog();
 
-    const vdfPath = steamPath ? path.join(steamPath, 'config', 'loginusers.vdf') : '';
-    if (!vdfPath || !fs.existsSync(vdfPath)) return true;
-
-    const backupPath = vdfPath + '.nexus.bak';
     try {
-        const original = readTextFile(vdfPath);
-        const stillThere = !!parseLoginUsersFromVdf(original)[steamId];
-        fs.writeFileSync(backupPath, original, 'utf-8');
-        const beforeCount = Object.keys(parseLoginUsersFromVdf(original)).length;
-        const next = removeVdfUserBlock(original, steamId);
-        const after = next ? parseLoginUsersFromVdf(next) : null;
-        const afterCount = after ? Object.keys(after).length : -1;
-        if (next && afterCount === beforeCount - 1 && !after[steamId]) {
-            fs.writeFileSync(vdfPath, next, 'utf-8');
-            return true;
-        }
-        if (fs.existsSync(backupPath)) fs.copyFileSync(backupPath, vdfPath);
-        if (stillThere && previous) {
+        const res = await tauriInvoke('delete_steam_account_vdf', { steamId });
+        if (res && res.success) return true;
+        if (previous) {
             steamAccountsCatalog[steamId] = previous;
             saveSteamAccountsCatalog();
-            return false;
         }
+        return false;
     } catch (err) {
-        console.error("Failed to delete from loginusers.vdf", err);
+        console.error('Failed to delete from loginusers.vdf', err);
         if (previous) {
             steamAccountsCatalog[steamId] = previous;
             saveSteamAccountsCatalog();
         }
         return false;
     }
-    return true;
 }
 
 async function switchSteamAccount(accountName, appIdToLaunch = null) {
     const name = textValue(accountName).replace(/["\r\n&%]/g, '');
-    const exePath = steamPath ? path.join(steamPath, 'steam.exe') : '';
-    if (!name || !exePath || !fs.existsSync(exePath)) {
+    if (!name || !steamPath) {
         showToast(t('toast.account_switch_failed'), 'error');
         return false;
     }
-    const appId = /^\d+$/.test(textValue(appIdToLaunch)) ? textValue(appIdToLaunch) : '';
-    return new Promise((resolve) => {
-        exec('taskkill /F /IM steam.exe /IM steamwebhelper.exe /T', () => {
-            setTimeout(() => {
-                // Only registry + launch — do NOT rewrite loginusers.vdf (Steam may drop accounts)
-                for (const steamId of Object.keys(steamAccountsCatalog)) {
-                    const entry = steamAccountsCatalog[steamId];
-                    if (!entry) continue;
-                    entry.MostRecent = textValue(entry.AccountName).toLowerCase() === name.toLowerCase() ? '1' : '0';
-                }
-                saveSteamAccountsCatalog();
-                loginUsers = { ...steamAccountsCatalog };
-                if (typeof renderAccountsGrid === 'function') {
-                    renderAccountsGrid(loginUsers).catch(() => {});
-                }
+    const appId = /^\d+$/.test(textValue(appIdToLaunch)) ? textValue(appIdToLaunch) : null;
 
-                exec(`reg delete "HKCU\\Software\\Valve\\Steam" /v StartupModeTmp /f`, () => {
-                    exec(`reg delete "HKCU\\Software\\Valve\\Steam" /v StartupModeTmpIsValid /f`, () => {
-                        exec(`reg add "HKCU\\Software\\Valve\\Steam" /v AutoLoginUser /t REG_SZ /d "${name}" /f`, (regErr) => {
-                            if (regErr) {
-                                showToast(t('toast.account_switch_failed'), 'error');
-                                resolve(false);
-                                return;
-                            }
-                            exec(`reg add "HKCU\\Software\\Valve\\Steam" /v RememberPassword /t REG_DWORD /d 1 /f`, () => {
-                                exec(`reg add "HKCU\\Software\\Valve\\Steam" /v StartupMode /t REG_DWORD /d 0 /f`, () => {
-                                    const launchCmd = appId
-                                        ? `start "" "${exePath}" -applaunch ${appId}`
-                                        : `start "" "${exePath}"`;
-                                    exec(launchCmd, (launchErr) => {
-                                        if (launchErr) {
-                                            showToast(t('toast.account_switch_failed'), 'error');
-                                            resolve(false);
-                                            return;
-                                        }
-                                        showToast(`${t('toast.account_switched')}: ${name}`, 'success', { duration: 3000 });
-                                        resolve(true);
-                                    });
-                                });
-                            });
-                        });
-                    });
-                });
-            }, 1500);
-        });
-    });
+    for (const steamId of Object.keys(steamAccountsCatalog)) {
+        const entry = steamAccountsCatalog[steamId];
+        if (!entry) continue;
+        entry.MostRecent = textValue(entry.AccountName).toLowerCase() === name.toLowerCase() ? '1' : '0';
+    }
+    saveSteamAccountsCatalog();
+    loginUsers = { ...steamAccountsCatalog };
+    if (typeof renderAccountsGrid === 'function') {
+        renderAccountsGrid(loginUsers).catch(() => {});
+    }
+
+    try {
+        const res = await tauriInvoke('switch_steam_account', { accountName: name, appId });
+        if (!res || !res.success) {
+            showToast(t('toast.account_switch_failed'), 'error');
+            return false;
+        }
+        showToast(`${t('toast.account_switched')}: ${name}`, 'success', { duration: 3000 });
+        return true;
+    } catch (e) {
+        console.error('switchSteamAccount:', e);
+        showToast(t('toast.account_switch_failed'), 'error');
+        return false;
+    }
 }
 
 async function loadInstalledGames() {
     const grid = document.getElementById('installedGamesGrid');
     if (!grid) return;
     grid.innerHTML = '';
-    
-    // Pre-build ownership map from userdata + localconfig
-    buildGameOwnershipMap();
-    
+
+    await buildGameOwnershipMap();
+
     let allGames = [];
-    
-    // Steam Games (default library and extra library folders)
+    let resolvedCovers = {};
     try {
-        const seenSteamIds = new Set();
-        for (const root of steamLibraryRoots()) {
-            const appsDir = path.join(root, 'steamapps');
-            if (!fs.existsSync(appsDir)) continue;
-            let files = [];
-            try { files = fs.readdirSync(appsDir); } catch (e) { continue; }
-            for (const file of files) {
-                if (!file.startsWith('appmanifest_') || !file.endsWith('.acf')) continue;
-                try {
-                    const acfContent = readTextFile(path.join(appsDir, file));
-                    const nameMatch = acfContent.match(/"name"\s+"([^"]+)"/i);
-                    const idMatch = acfContent.match(/"appid"\s+"([^"]+)"/i);
-                    const ownerMatch = acfContent.match(/"LastOwner"\s+"([^"]+)"/i);
-                    const ownerId = ownerMatch ? ownerMatch[1] : null;
-                    if (!nameMatch || !idMatch || nameMatch[1] === 'Steamworks Common Redistributables') continue;
-                    if (seenSteamIds.has(idMatch[1])) continue;
-                    seenSteamIds.add(idMatch[1]);
-                    allGames.push({
-                        name: nameMatch[1],
-                        id: idMatch[1],
-                        platform: 'steam',
-                        icon: '<i class="fa-brands fa-steam"></i>',
-                        color: '#1e293b, #000',
-                        ownerId: ownerId
-                    });
-                } catch (e) {}
-            }
-        }
-    } catch (e) { console.error(e); }
-    
-    // Epic Games
+        allGames = await tauriInvoke('get_installed_games');
+        if (!Array.isArray(allGames)) allGames = [];
+    } catch (e) {
+        console.error('get_installed_games:', e);
+        allGames = [];
+    }
     try {
-        const epicManifests = 'C:\\ProgramData\\Epic\\EpicGamesLauncher\\Data\\Manifests';
-        if (fs.existsSync(epicManifests)) {
-            const files = fs.readdirSync(epicManifests);
-            files.forEach(file => {
-                if (file.endsWith('.item')) {
-                    try {
-                        const itemData = JSON.parse(fs.readFileSync(path.join(epicManifests, file), 'utf-8'));
-                        if (itemData.DisplayName && itemData.AppName) {
-                            allGames.push({
-                                name: itemData.DisplayName,
-                                id: itemData.AppName,
-                                platform: 'epic',
-                                icon: '<i class="fa-solid fa-e"></i>',
-                                color: '#1e293b, #313131'
-                            });
-                        }
-                    } catch(e) {}
-                }
-            });
-        }
-    } catch(e) { console.error(e); }
-
-    // Xbox Games
-    try {
-        const xboxDir = 'C:\\XboxGames';
-        if (fs.existsSync(xboxDir)) {
-            const folders = fs.readdirSync(xboxDir);
-            folders.forEach(folder => {
-                try {
-                const lower = folder.toLowerCase();
-                if (lower.includes('dlc') || lower.includes('stub') || lower.includes('gamesave') || lower.includes('pack') || lower.includes('tracker')) return;
-                
-                const gameDir = path.join(xboxDir, folder);
-                if (fs.statSync(gameDir).isDirectory()) {
-                    let exePath = path.join(gameDir, 'Content', 'gamelaunchhelper.exe');
-                    if (!fs.existsSync(exePath)) exePath = path.join(gameDir, 'gamelaunchhelper.exe');
-                    
-                    if (fs.existsSync(exePath)) {
-                        allGames.push({
-                            name: folder,
-                            id: folder,
-                            platform: 'xbox',
-                            icon: '<i class="fa-brands fa-xbox" style="color: #107c10; font-size: 2.5rem;"></i>',
-                            color: '#1e293b, #107c10',
-                            exe: exePath
-                        });
-                    }
-                }
-                } catch (e) {}
-            });
-        }
-    } catch(e) { console.error("Error reading Xbox games", e); }
-
-    // 4. Battle.net Games (Heuristic Scan)
-    try {
-        const bnetFolders = ['C:\\Program Files (x86)', 'C:\\Program Files'];
-        const bnetGames = [
-            { folder: 'Call of Duty', exe: 'Call of Duty Launcher.exe' },
-            { folder: 'Overwatch', exe: 'Overwatch Launcher.exe' },
-            { folder: 'World of Warcraft', exe: 'World of Warcraft Launcher.exe' },
-            { folder: 'Diablo IV', exe: 'Diablo IV Launcher.exe' },
-            { folder: 'Hearthstone', exe: 'Hearthstone.exe' }
-        ];
-
-        bnetFolders.forEach(baseDir => {
-            if (!fs.existsSync(baseDir)) return;
-            bnetGames.forEach(g => {
-                const gamePath = path.join(baseDir, g.folder);
-                const exePath = path.join(gamePath, g.exe);
-                if (fs.existsSync(exePath)) {
-                    allGames.push({
-                        id: g.folder,
-                        name: g.folder,
-                        platform: 'battlenet',
-                        exe: exePath,
-                        icon: '<i class="fa-brands fa-battle-net" style="color: #00a4e4; font-size: 2.5rem;"></i>'
-                    });
-                }
-            });
-        });
-    } catch(e) { console.error("Error reading Battle.net games", e); }
-
-    // 5. EA App Games (Heuristic Scan)
-    try {
-        const eaDir = 'C:\\Program Files\\EA Games';
-        if (fs.existsSync(eaDir)) {
-            const folders = fs.readdirSync(eaDir);
-            for (let folder of folders) {
-                try {
-                const gamePath = path.join(eaDir, folder);
-                if (fs.statSync(gamePath).isDirectory()) {
-                    // Find largest .exe in the root of game folder
-                    const files = fs.readdirSync(gamePath).filter(f => f.toLowerCase().endsWith('.exe') && !f.toLowerCase().includes('cleanup') && !f.toLowerCase().includes('touchup'));
-                    if (files.length > 0) {
-                        const exePath = path.join(gamePath, files[0]);
-                        allGames.push({
-                            id: folder,
-                            name: folder,
-                            platform: 'ea',
-                            exe: exePath,
-                            icon: '<strong style="color: #ff4747; font-size: 2rem;">EA</strong>'
-                        });
-                    }
-                }
-                } catch (e) {}
-            }
-        }
-    } catch(e) { console.error("Error reading EA games", e); }
+        resolvedCovers = asPlainObject(await tauriInvoke('resolve_cover_urls', { covers: customCovers }));
+    } catch (e) {
+        resolvedCovers = {};
+    }
 
     allGames.sort((a, b) => textValue(a.name).localeCompare(textValue(b.name)));
 
@@ -2141,9 +1775,8 @@ async function loadInstalledGames() {
         `;
         
         let coverUrl = null;
-        if (customCovers[game.id || game.name]) {
-            const rawCover = textValue(customCovers[game.id || game.name]).replace(/\\/g, '/');
-            if (rawCover && !/["'<>]/.test(rawCover)) coverUrl = `file:///${rawCover.replace(/^\/+/, '')}`;
+        if (resolvedCovers[game.id || game.name]) {
+            coverUrl = resolvedCovers[game.id || game.name];
         } else if (game.platform === 'steam' && /^\d+$/.test(textValue(game.id))) {
             coverUrl = `https://cdn.akamai.steamstatic.com/steam/apps/${game.id}/header.jpg`;
         }
@@ -2220,23 +1853,18 @@ async function loadInstalledGames() {
     });
     
     document.querySelectorAll('.change-cover-btn').forEach(btn => {
-        btn.addEventListener('click', function(e) {
+        btn.addEventListener('click', async function(e) {
             e.stopPropagation();
             const gameId = this.getAttribute('data-game');
-            const fileInput = document.getElementById('coverUploadInput');
-            if (fileInput) {
-                fileInput.onchange = function(evt) {
-                    const file = evt.target.files[0];
-                    if (file) {
-                        customCovers[gameId] = file.path;
-                        try {
-                            saveCustomCovers();
-                        } catch(err) { console.error("Error saving custom cover", err); }
-                        loadInstalledGames(); // Reload to show new cover
-                    }
-                    fileInput.value = ''; // Reset input
-                };
-                fileInput.click();
+            try {
+                const chosenPath = await tauriInvoke('pick_cover_image');
+                if (chosenPath) {
+                    customCovers[gameId] = chosenPath;
+                    saveCustomCovers();
+                    loadInstalledGames();
+                }
+            } catch (err) {
+                console.error('Error picking custom cover', err);
             }
         });
     });
@@ -2384,19 +2012,19 @@ async function loadInstalledGames() {
                 
                 const appId = textValue(id).replace(/[^\d]/g, '');
                 if (appId) {
-                    exec(`start steam://rungameid/${appId}`);
+                    await tauriInvoke('launch_game', { platform: 'steam', id: appId, exePath: null });
                     startGameSession(appId, gameName, exe);
                 }
             } else if (platform === 'epic') {
                 const epicId = textValue(id);
                 if (epicId && !/["&]/.test(epicId)) {
-                    exec(`start "" "com.epicgames.launcher://apps/${encodeURIComponent(epicId)}?action=launch&silent=true"`);
+                    await tauriInvoke('launch_game', { platform: 'epic', id: epicId, exePath: null });
                     startGameSession(epicId, gameName, exe);
                 }
             } else {
                 const exePath = textValue(exe);
-                if (exePath && !exePath.includes('"') && fs.existsSync(exePath)) {
-                    exec(`start "" "${exePath}"`);
+                if (exePath && !exePath.includes('"')) {
+                    await tauriInvoke('launch_game', { platform, id, exePath });
                     startGameSession(id, gameName, exePath);
                 }
             }
@@ -2415,33 +2043,38 @@ function getPlatformName(platform) {
     return label === key ? platform : label;
 }
 
-// Steam Status Checker
-function checkSteamStatus() {
-    if (document.hidden) return; // don't spawn tasklist while the window is hidden in the tray
-    exec('tasklist /FI "IMAGENAME eq steam.exe" /NH', (err, stdout) => {
-        const isRunning = stdout && stdout.toLowerCase().includes('steam.exe');
-        const statusDot = document.getElementById('steamStatusDot');
-        const statusText = document.getElementById('steamStatusText');
-        const container = document.getElementById('steamStatusContainer');
-        
-        if (statusDot && statusText && container) {
-            if (isRunning) {
-                statusDot.style.background = 'var(--success)';
-                statusDot.style.boxShadow = '0 0 10px var(--success)';
-                statusText.innerText = t('steam.steam_online');
-                container.style.borderColor = 'rgba(16, 185, 129, 0.2)';
-            } else {
-                statusDot.style.background = 'var(--danger)';
-                statusDot.style.boxShadow = '0 0 10px var(--danger)';
-                statusText.innerText = t('steam.steam_offline');
-                container.style.borderColor = 'rgba(239, 68, 68, 0.2)';
-            }
+// Steam Status Checker (native Rust sysinfo — zero tasklist spawn)
+async function checkSteamStatus() {
+    if (document.hidden) return;
+    let isRunning = false;
+    try {
+        isRunning = await ipcRenderer.invoke('is-process-running', 'steam.exe');
+    } catch (e) {
+        isRunning = false;
+    }
+    const statusDot = document.getElementById('steamStatusDot');
+    const statusText = document.getElementById('steamStatusText');
+    const container = document.getElementById('steamStatusContainer');
+
+    if (statusDot && statusText && container) {
+        if (isRunning) {
+            statusDot.style.background = 'var(--success)';
+            statusDot.style.boxShadow = '0 0 10px var(--success)';
+            statusText.innerText = t('steam.steam_online');
+            container.style.borderColor = 'rgba(16, 185, 129, 0.2)';
+        } else {
+            statusDot.style.background = 'var(--danger)';
+            statusDot.style.boxShadow = '0 0 10px var(--danger)';
+            statusText.innerText = t('steam.steam_offline');
+            container.style.borderColor = 'rgba(239, 68, 68, 0.2)';
         }
-    });
+    }
 }
 
-setInterval(checkSteamStatus, 3000);
-checkSteamStatus();
+appInitPromise.then(() => {
+    checkSteamStatus();
+    setInterval(checkSteamStatus, 3000);
+});
 
 // ===========================================
 // ===== Account Notes Modal =====
@@ -2614,38 +2247,11 @@ async function fetchFreeGames(force = false) {
     listEl.innerHTML = `<div style="color: var(--text-muted); font-size: 0.85rem;"><i class="fa-solid fa-spinner fa-spin"></i> ${t('common.loading')}</div>`;
     
     try {
-        const https = require('https');
-        const data = await new Promise((resolve, reject) => {
-            const req = https.get('https://www.gamerpower.com/api/giveaways?platform=pc', (res) => {
-                if (res.statusCode !== 200) {
-                    res.resume();
-                    reject(new Error(`API Error: ${res.statusCode}`));
-                    return;
-                }
-                let rawData = '';
-                res.on('data', (chunk) => rawData += chunk);
-                res.on('end', () => {
-                    try { resolve(JSON.parse(rawData)); }
-                    catch(e) { reject(e); }
-                });
-            });
-            req.setTimeout(8000, () => {
-                req.destroy();
-                reject(new Error('timeout'));
-            });
-            req.on('error', reject);
-        });
-        
-        // Filter locally to get only Games from Steam, Epic, GOG
-        const list = Array.isArray(data) ? data : [];
-        const filteredGames = list.filter(game => {
-            const platforms = textValue(game && game.platforms).toLowerCase();
-            return game && game.type === 'Game' && (
-                platforms.includes('steam') || platforms.includes('epic') || platforms.includes('gog')
-            );
-        });
-        
-        cachedFreeGames = filteredGames.slice(0, 10); // get top 10
+        const res = await tauriInvoke('fetch_free_games');
+        if (!res || !res.success) {
+            throw new Error((res && res.error) || 'API Error');
+        }
+        cachedFreeGames = Array.isArray(res.games) ? res.games : [];
         lastFreeGamesCheck = now;
         renderFreeGames(cachedFreeGames);
     } catch (e) {
@@ -2729,10 +2335,6 @@ async function runAutoBackup({ includeSteam = false, forceSteam = false } = {}) 
     if (_autoBackupRunning) return;
     _autoBackupRunning = true;
     try {
-        const backupDir = path.join(os.homedir(), 'Documents', 'NexusSteamBackup');
-        if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
-
-        // 1. Always save app data + catalogs snapshot
         const backupPayload = {
             version: '1.0',
             timestamp: new Date().toISOString(),
@@ -2753,37 +2355,22 @@ async function runAutoBackup({ includeSteam = false, forceSteam = false } = {}) 
                 }
             }
         };
-        fs.writeFileSync(
-            path.join(backupDir, 'nexus-auto-backup.json'),
-            JSON.stringify(backupPayload, null, 2),
-            'utf-8'
-        );
 
-        // 2. Always mirror loginusers.vdf & config.vdf quickly if Steam path is known
-        if (steamPath) {
-            const cfgDest = path.join(backupDir, 'config');
-            if (!fs.existsSync(cfgDest)) fs.mkdirSync(cfgDest, { recursive: true });
-            for (const f of ['loginusers.vdf', 'config.vdf']) {
-                const srcFile = path.join(steamPath, 'config', f);
-                if (fs.existsSync(srcFile)) {
-                    try { fs.copyFileSync(srcFile, path.join(cfgDest, f)); } catch (e) {}
-                }
-            }
+        const lastFull = Number(localStorage.getItem('nexus_last_steam_full_backup') || 0);
+        const now = Date.now();
+        const doFullSteamNow = forceSteam || (now - lastFull) > 30 * 60 * 1000;
+
+        const res = await tauriInvoke('run_auto_backup', {
+            payload: backupPayload,
+            includeSteam,
+            forceSteam,
+            doFullSteamNow
+        });
+        if (!res || !res.success) {
+            throw new Error((res && res.error) || 'backup failed');
         }
-
-        // 3. Full Steam config + userdata backup (throttled to every 30m unless forced)
-        if (steamPath && (includeSteam || forceSteam)) {
-            const lastFull = Number(localStorage.getItem('nexus_last_steam_full_backup') || 0);
-            const now = Date.now();
-            if (forceSteam || (now - lastFull) > 30 * 60 * 1000) {
-                const configCopied = await copyTreeBestEffort(path.join(steamPath, 'config'), path.join(backupDir, 'config'));
-                const userCopied = await copyTreeBestEffort(path.join(steamPath, 'userdata'), path.join(backupDir, 'userdata'));
-                if (configCopied || userCopied) {
-                    localStorage.setItem('nexus_last_steam_full_backup', String(now));
-                } else if (forceSteam) {
-                    throw new Error('nothing copied');
-                }
-            }
+        if (res.steamFullCopied) {
+            localStorage.setItem('nexus_last_steam_full_backup', String(now));
         }
 
         localStorage.setItem('nexus_last_auto_backup', String(Date.now()));
@@ -2793,13 +2380,9 @@ async function runAutoBackup({ includeSteam = false, forceSteam = false } = {}) 
     }
 }
 
-function restoreAppAutoBackup(backupDir) {
-    const autoFile = path.join(backupDir, 'nexus-auto-backup.json');
-    if (!fs.existsSync(autoFile)) return false;
+function applyRestoredBackupData(d) {
+    if (!isPlainObject(d)) return false;
     try {
-        const backup = JSON.parse(fs.readFileSync(autoFile, 'utf-8'));
-        if (!backup || !isPlainObject(backup.data)) return false;
-        const d = backup.data;
         if (isPlainObject(d.gameAccounts)) { gameAccounts = d.gameAccounts; saveGameAccounts(); }
         if (isPlainObject(d.accountNotes)) { accountNotes = d.accountNotes; saveAccountNotes(); }
         if (isPlainObject(d.playtimeData)) { playtimeData = d.playtimeData; savePlaytime(); }
@@ -2814,7 +2397,7 @@ function restoreAppAutoBackup(backupDir) {
         }
         return true;
     } catch (e) {
-        console.error('restoreAppAutoBackup', e);
+        console.error('applyRestoredBackupData', e);
         return false;
     }
 }
@@ -2858,10 +2441,10 @@ window.addEventListener('DOMContentLoaded', async () => {
     const langButtons = document.querySelectorAll('[data-lang]');
     langButtons.forEach(btn => {
         if (btn.getAttribute('data-lang') === currentLang) btn.classList.add('active');
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
             const lang = btn.getAttribute('data-lang');
             if (lang === currentLang) return;
-            setLanguage(lang);
+            await setLanguage(lang);
             langButtons.forEach(b => b.classList.toggle('active', b.getAttribute('data-lang') === lang));
             showToast(t('toast.language_changed'), 'info');
             // Refresh dynamic content (these are built in JS, so applyTranslations
@@ -3154,30 +2737,15 @@ async function renderServerStatusWidget() {
 // ===========================================
 // ===== Extended Game Info Modal =====
 // ===========================================
-function readSteamAcfData(gameId) {
+async function readSteamAcfData(gameId) {
     const appId = textValue(gameId).replace(/[^\d]/g, '');
     if (!appId) return null;
     try {
-        for (const root of steamLibraryRoots()) {
-            const acfPath = path.join(root, 'steamapps', `appmanifest_${appId}.acf`);
-            if (!fs.existsSync(acfPath)) continue;
-            const content = readTextFile(acfPath);
-            const parsed = vdf.parse(content);
-            const state = parsed.AppState || parsed.appstate || {};
-            const installName = textValue(state.installdir || state.InstallDir);
-            const size = parseInt(state.SizeOnDisk || state.sizeondisk, 10);
-            const updated = parseInt(state.LastUpdated || state.lastupdated, 10);
-            return {
-                name: textValue(state.name),
-                installDir: installName ? path.join(root, 'steamapps', 'common', installName) : null,
-                sizeOnDisk: Number.isFinite(size) ? size : 0,
-                lastUpdated: Number.isFinite(updated) ? updated : 0,
-                lastOwner: textValue(state.LastOwner || state.lastowner),
-                buildId: textValue(state.buildid || state.BuildID)
-            };
-        }
-    } catch (e) { console.error('readSteamAcfData', e); }
-    return null;
+        return await tauriInvoke('read_steam_acf_data', { gameId: appId });
+    } catch (e) {
+        console.error('readSteamAcfData', e);
+        return null;
+    }
 }
 
 function formatBytes(bytes) {
@@ -3200,11 +2768,11 @@ function formatDate(timestamp) {
     return date.toLocaleDateString(currentLang === 'ar' ? 'ar-SA' : 'en-US');
 }
 
-function openGameInfoModal(gameId, gameName, platform = 'steam', bannerUrl = null) {
+async function openGameInfoModal(gameId, gameName, platform = 'steam', bannerUrl = null) {
     const existing = document.getElementById('gameInfoOverlay');
     if (existing) existing.remove();
-    
-    const acfData = platform === 'steam' ? readSteamAcfData(gameId) : null;
+
+    const acfData = platform === 'steam' ? await readSteamAcfData(gameId) : null;
     const playtime = playtimeData[gameId] && typeof playtimeData[gameId] === 'object' ? playtimeData[gameId] : null;
     const linkedAccount = platform === 'steam' ? resolveGameAccount(gameId, acfData?.lastOwner) : null;
     
@@ -3281,7 +2849,7 @@ function openGameInfoModal(gameId, gameName, platform = 'steam', bannerUrl = nul
     if (openFolderBtn && acfData?.installDir) {
         openFolderBtn.addEventListener('click', () => {
             const dir = textValue(acfData.installDir);
-            if (dir && !dir.includes('"') && fs.existsSync(dir)) exec(`explorer "${dir}"`);
+            if (dir && !dir.includes('"')) tauriInvoke('open_folder', { path: dir }).catch(() => {});
         });
     }
     
