@@ -72,6 +72,9 @@
                             <i class="fa-solid fa-list"></i>
                         </button>
                     </div>
+                    <button class="btn btn-danger-soft" id="killAllLaunchersBtn" data-i18n-title="header.kill_launchers_title" title="إغلاق جميع لانشرات الألعاب المفتوحة (مع إبقاء Discord)">
+                        <i class="fa-solid fa-power-off"></i> <span data-i18n="header.kill_launchers">إغلاق اللانشرات</span>
+                    </button>
                     <button class="btn" id="refreshAccountsBtn">
                         <i class="fa-solid fa-rotate-right"></i> <span data-i18n="header.refresh">تحديث</span>
                     </button>
@@ -248,6 +251,34 @@
                                 <button class="btn btn-switch launch-platform-btn" data-platform="discord_canary" data-i18n-label="launcher.launch">Launch</button>
                             </div>
                         </div>
+                        <div class="account-card">
+                            <div class="card-header">
+                                <div class="profile-pic placeholder-pic" style="background: #f59e0b; color: #111;">
+                                    <strong style="font-size: 1.45rem;">R★</strong>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <h3>Rockstar Games</h3>
+                                <p class="steam-id">Rockstar Launcher</p>
+                            </div>
+                            <div class="card-actions">
+                                <button class="btn btn-switch launch-platform-btn" data-platform="rockstar" data-i18n-label="launcher.launch">Launch</button>
+                            </div>
+                        </div>
+                        <div class="account-card">
+                            <div class="card-header">
+                                <div class="profile-pic placeholder-pic" style="background: #7e22ce; color: white;">
+                                    <strong style="font-size: 1.15rem;">GOG</strong>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <h3>GOG Galaxy</h3>
+                                <p class="steam-id">GOG.com</p>
+                            </div>
+                            <div class="card-actions">
+                                <button class="btn btn-switch launch-platform-btn" data-platform="gog" data-i18n-label="launcher.launch">Launch</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -281,6 +312,8 @@
                             <option value="xbox" style="background: #1a1a1a; color: white;">Xbox</option>
                             <option value="ea" style="background: #1a1a1a; color: white;">EA App</option>
                             <option value="battlenet" style="background: #1a1a1a; color: white;">Battle.net</option>
+                            <option value="gog" style="background: #1a1a1a; color: white;">GOG Galaxy</option>
+                            <option value="rockstar" style="background: #1a1a1a; color: white;">Rockstar Games</option>
                         </select>
                     </div>
                     <div class="accounts-grid" id="installedGamesGrid">
@@ -403,6 +436,60 @@
                                 </div>
                             </div>
                         </div>
+                        <!-- Windows Power Plan -->
+                        <div class="account-card" style="display: block;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+                                <div>
+                                    <h3 style="margin: 0;"><i class="fa-solid fa-bolt-lightning" style="color: var(--warning); margin-left: 0.5rem;"></i> <span data-i18n="power.title">خطة طاقة ويندوز</span></h3>
+                                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;" data-i18n="power.desc">التبديل السريع بين خطط الأداء وتوفير الطاقة</p>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                    <span id="powerPlanActiveBadge" class="power-plan-badge">-</span>
+                                    <button class="btn" id="refreshPowerPlanBtn" style="padding: 0.35rem 0.6rem; font-size: 0.78rem;">
+                                        <i class="fa-solid fa-rotate"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="power-plan-grid" id="powerPlanButtons">
+                                <button type="button" class="power-plan-btn" data-power-preset="balanced">
+                                    <i class="fa-solid fa-scale-balanced"></i>
+                                    <span data-i18n="power.balanced">متوازن</span>
+                                </button>
+                                <button type="button" class="power-plan-btn" data-power-preset="high">
+                                    <i class="fa-solid fa-gauge-high"></i>
+                                    <span data-i18n="power.high">أداء عالي</span>
+                                </button>
+                                <button type="button" class="power-plan-btn" data-power-preset="ultimate">
+                                    <i class="fa-solid fa-fire-flame-curved"></i>
+                                    <span data-i18n="power.ultimate">أداء فائق</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Disks & Installed Games Storage -->
+                        <div class="account-card" style="display: block;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+                                <div>
+                                    <h3 style="margin: 0;"><i class="fa-solid fa-hard-drive" style="color: var(--accent); margin-left: 0.5rem;"></i> <span data-i18n="storage.title">الأقراص وتخزين الألعاب</span></h3>
+                                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;" data-i18n="storage.desc">المساحة المتبقية لكل قرص وأكبر الألعاب المثبتة</p>
+                                </div>
+                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                    <span id="storageGamesSummary" class="power-plan-badge"></span>
+                                    <button class="btn" id="refreshStorageBtn" style="padding: 0.35rem 0.6rem; font-size: 0.78rem;">
+                                        <i class="fa-solid fa-rotate"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="storage-subsection-title" data-i18n="storage.disks">الأقراص المحلية</div>
+                            <div id="storageDisksList" class="storage-disks-grid">
+                                <div style="color: var(--text-muted); font-size: 0.82rem;" data-i18n="common.loading">جاري التحميل...</div>
+                            </div>
+                            <div class="storage-subsection-title" style="margin-top: 1rem;" data-i18n="storage.top_games">أكبر الألعاب المثبتة</div>
+                            <div id="storageTopGamesList" class="storage-games-list">
+                                <div style="color: var(--text-muted); font-size: 0.82rem;" data-i18n="common.loading">جاري التحميل...</div>
+                            </div>
+                        </div>
+
                         <!-- System info -->
                         <div class="account-card" style="display: block;">
                             <h3 style="margin-bottom: 0.5rem;"><i class="fa-solid fa-circle-info" style="color: var(--primary); margin-left: 0.5rem;"></i> <span data-i18n="performance.system_info">معلومات النظام</span></h3>
@@ -535,6 +622,22 @@
                             </button>
                         </div>
 
+                        <!-- Windows Tray Notifications -->
+                        <div class="setting-row">
+                            <div class="setting-info">
+                                <h4><i class="fa-solid fa-bell" style="margin-left: 0.4rem; color: var(--warning);"></i> <span data-i18n="settings.tray_notifications">إشعارات ويندوز من شريط المهام</span></h4>
+                                <p data-i18n="settings.tray_notifications_desc">عرض إشعار ويندوز عند تبديل الحساب من شريط المهام</p>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <button class="btn" id="testTrayNotificationBtn" style="padding: 0.35rem 0.75rem; font-size: 0.78rem;">
+                                    <i class="fa-solid fa-paper-plane"></i> <span data-i18n="settings.test_notification">تجربة</span>
+                                </button>
+                                <button class="btn active-acc-btn" id="toggleTrayNotifications">
+                                    <i class="fa-solid fa-toggle-on"></i> <span data-i18n="settings.enabled">مفعل</span>
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Update checker -->
                         <div class="account-card" style="display: block;">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -579,6 +682,8 @@
                     <button type="button" class="btn platform-select-btn" data-plat="ea">EA</button>
                     <button type="button" class="btn platform-select-btn" data-plat="ubisoft">Ubisoft</button>
                     <button type="button" class="btn platform-select-btn" data-plat="battlenet"><i class="fa-brands fa-battle-net"></i> BN</button>
+                    <button type="button" class="btn platform-select-btn" data-plat="rockstar">R★ Rockstar</button>
+                    <button type="button" class="btn platform-select-btn" data-plat="gog">GOG</button>
                     <button type="button" class="btn platform-select-btn" data-plat="discord"><i class="fa-brands fa-discord"></i> Discord</button>
                     <button type="button" class="btn platform-select-btn" data-plat="discord_canary"><i class="fa-brands fa-discord" style="color: #eab308;"></i> Canary</button>
                 </div>

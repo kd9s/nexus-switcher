@@ -2,6 +2,7 @@ mod backup;
 mod crypto;
 mod games;
 mod network;
+mod notifications;
 mod performance;
 mod platforms;
 mod steam;
@@ -48,18 +49,32 @@ fn platform_display_name(platform: &str) -> &'static str {
         "ea" => "EA App",
         "ubisoft" => "Ubisoft Connect",
         "battlenet" => "Battle.net",
+        "rockstar" => "Rockstar Games",
+        "gog" => "GOG Galaxy",
         _ => "Platform",
     }
 }
 
 fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
-    let (open_label, quit_label, quick_switch_label) = if lang == "en" {
-        ("Open Nexus Switcher", "Quit", "Quick Switch")
+    let (open_label, quit_label, quick_switch_label, kill_launchers_label) = if lang == "en" {
+        (
+            "Open Nexus Switcher",
+            "Quit",
+            "Quick Switch",
+            "Kill All Launchers",
+        )
     } else {
-        ("فتح Nexus Switcher", "إغلاق البرنامج", "التبديل السريع")
+        (
+            "فتح Nexus Switcher",
+            "إغلاق البرنامج",
+            "التبديل السريع",
+            "إغلاق جميع اللانشرات",
+        )
     };
 
     let open_item = MenuItemBuilder::with_id("open", open_label).build(app)?;
+    let kill_launchers_item =
+        MenuItemBuilder::with_id("kill-all-launchers", kill_launchers_label).build(app)?;
     let quit_item = MenuItemBuilder::with_id("quit", quit_label).build(app)?;
 
     let mut actions: HashMap<String, TraySwitchTarget> = HashMap::new();
@@ -82,6 +97,8 @@ fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry
         "ea",
         "ubisoft",
         "battlenet",
+        "rockstar",
+        "gog",
     ];
 
     let has_any_platform = platform_order
@@ -154,7 +171,11 @@ fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry
         *guard = actions;
     }
 
-    builder.item(&quit_item).build()
+    builder
+        .item(&kill_launchers_item)
+        .separator()
+        .item(&quit_item)
+        .build()
 }
 
 pub fn rebuild_tray_menu(app: &AppHandle) {
@@ -200,6 +221,7 @@ pub fn run() {
             show_main_window(app);
         }))
         .setup(|app| {
+            notifications::register_app_aumid();
             let handle = app.handle().clone();
             let menu = build_tray_menu(&handle, "ar")?;
             let mut tray_builder = TrayIconBuilder::with_id("main-tray")
@@ -216,6 +238,31 @@ pub fn run() {
                         request_clean_exit(app);
                         return;
                     }
+                    if id == "kill-all-launchers" {
+                        let app_handle = app.clone();
+                        let lang = tray_lang_state()
+                            .lock()
+                            .map(|g| g.clone())
+                            .unwrap_or_else(|_| "ar".to_string());
+                        tauri::async_runtime::spawn(async move {
+                            let res = platforms::kill_all_launchers().await;
+                            let closed: Vec<String> = res
+                                .get("closedLaunchers")
+                                .and_then(|v| v.as_array())
+                                .map(|arr| {
+                                    arr.iter()
+                                        .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            let freed_mb =
+                                res.get("freedMB").and_then(|v| v.as_u64()).unwrap_or(0);
+                            let _ = app_handle.emit("tray-launchers-killed", &res);
+                            notifications::notify_launchers_killed(&lang, &closed, freed_mb);
+                            rebuild_tray_menu(&app_handle);
+                        });
+                        return;
+                    }
                     let target = tray_actions_state()
                         .lock()
                         .ok()
@@ -223,6 +270,10 @@ pub fn run() {
 
                     if let Some(target) = target {
                         let app_handle = app.clone();
+                        let lang = tray_lang_state()
+                            .lock()
+                            .map(|g| g.clone())
+                            .unwrap_or_else(|_| "ar".to_string());
                         tauri::async_runtime::spawn(async move {
                             match target {
                                 TraySwitchTarget::Steam(acc) => {
@@ -232,6 +283,7 @@ pub fn run() {
                                         "tray-account-switched",
                                         json!({ "platform": "steam", "accountName": acc, "success": ok }),
                                     );
+                                    notifications::notify_tray_switch(&lang, "Steam", &acc, ok);
                                     rebuild_tray_menu(&app_handle);
                                 }
                                 TraySwitchTarget::Platform(plat, acc) => {
@@ -245,6 +297,12 @@ pub fn run() {
                                     let _ = app_handle.emit(
                                         "tray-account-switched",
                                         json!({ "platform": plat, "accountName": acc, "success": ok }),
+                                    );
+                                    notifications::notify_tray_switch(
+                                        &lang,
+                                        platform_display_name(&plat),
+                                        &acc,
+                                        ok,
                                     );
                                     rebuild_tray_menu(&app_handle);
                                 }
@@ -318,7 +376,8 @@ pub fn run() {
             platforms::get_platform_sessions,
             platforms::delete_platform_session,
             platforms::rename_platform_session,
-            // Performance / VRAM
+            platforms::kill_all_launchers,
+            // Performance / VRAM / Power Plan / Storage
             performance::get_system_stats,
             performance::get_gpu_stats,
             performance::is_process_running,
@@ -327,6 +386,13 @@ pub fn run() {
             performance::clear_shader_cache,
             performance::clear_launcher_caches,
             performance::restart_gpu_driver,
+            performance::get_power_plan,
+            performance::set_power_plan,
+            performance::get_storage_overview,
+            // Native Windows Toast Notifications
+            notifications::set_tray_notifications_enabled,
+            notifications::get_tray_notifications_enabled,
+            notifications::send_windows_notification,
             // Backup
             backup::open_backup_folder,
             backup::run_auto_backup,

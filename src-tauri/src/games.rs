@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use winreg::enums::HKEY_LOCAL_MACHINE;
+use winreg::RegKey;
 
 #[tauri::command]
 pub fn get_installed_games() -> Vec<Value> {
@@ -171,6 +173,84 @@ pub fn get_installed_games() -> Vec<Value> {
                         "exe": exe_path.to_string_lossy().into_owned(),
                         "icon": "<strong style=\"color: #ff4747; font-size: 2rem;\">EA</strong>"
                     }));
+                }
+            }
+        }
+    }
+
+    // 6. GOG Galaxy Games (via Windows Registry)
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut seen_gog: HashSet<String> = HashSet::new();
+    for sub in [
+        "SOFTWARE\\WOW6432Node\\GOG.com\\Games",
+        "SOFTWARE\\GOG.com\\Games",
+    ] {
+        if let Ok(games_key) = hklm.open_subkey(sub) {
+            for child in games_key.enum_keys().flatten() {
+                if !seen_gog.insert(child.clone()) {
+                    continue;
+                }
+                if let Ok(gkey) = games_key.open_subkey(&child) {
+                    let name = gkey.get_value::<String, _>("gameName").unwrap_or_default();
+                    let exe = gkey.get_value::<String, _>("exe").unwrap_or_default();
+                    let game_id = gkey.get_value::<String, _>("gameID").unwrap_or(child);
+                    if !name.is_empty() && !exe.is_empty() && Path::new(&exe).exists() {
+                        games.push(json!({
+                            "id": game_id,
+                            "name": name,
+                            "platform": "gog",
+                            "exe": exe,
+                            "icon": "<strong style=\"color: #a855f7; font-size: 1.45rem;\">GOG</strong>",
+                            "color": "#1e293b, #6b21a8"
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    // 7. Rockstar Games (via Windows Registry)
+    let mut seen_rockstar: HashSet<String> = HashSet::new();
+    for sub in [
+        "SOFTWARE\\WOW6432Node\\Rockstar Games",
+        "SOFTWARE\\Rockstar Games",
+    ] {
+        if let Ok(rk) = hklm.open_subkey(sub) {
+            for child in rk.enum_keys().flatten() {
+                let lower = child.to_ascii_lowercase();
+                if lower == "launcher" || lower.contains("social club") || !seen_rockstar.insert(lower) {
+                    continue;
+                }
+                if let Ok(gkey) = rk.open_subkey(&child) {
+                    let folder = gkey.get_value::<String, _>("InstallFolder").unwrap_or_default();
+                    if folder.is_empty() {
+                        continue;
+                    }
+                    let dir_path = Path::new(&folder);
+                    if let Ok(files) = fs::read_dir(dir_path) {
+                        let exe = files.flatten().map(|e| e.path()).find(|p| {
+                            let fname = p
+                                .file_name()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("")
+                                .to_ascii_lowercase();
+                            fname.ends_with(".exe")
+                                && !fname.contains("unins")
+                                && !fname.contains("redist")
+                                && !fname.contains("setup")
+                                && !fname.contains("launcher")
+                        });
+                        if let Some(exe_path) = exe {
+                            games.push(json!({
+                                "id": child.clone(),
+                                "name": child,
+                                "platform": "rockstar",
+                                "exe": exe_path.to_string_lossy().into_owned(),
+                                "icon": "<strong style=\"color: #f59e0b; font-size: 1.65rem;\">R★</strong>",
+                                "color": "#1e293b, #b45309"
+                            }));
+                        }
+                    }
                 }
             }
         }

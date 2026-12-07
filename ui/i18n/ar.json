@@ -27,7 +27,14 @@
     "refresh": "تحديث",
     "add_account": "إضافة حساب جديد",
     "grid_view": "عرض شبكي",
-    "list_view": "عرض قائمة"
+    "list_view": "عرض قائمة",
+    "kill_launchers": "إغلاق اللانشرات",
+    "kill_launchers_title": "إغلاق جميع لانشرات الألعاب المفتوحة (مع إبقاء Discord)",
+    "kill_launchers_confirm": "سيتم إغلاق جميع لانشرات الألعاب المفتوحة حالياً (Steam، Epic، Riot، EA، Ubisoft، Battle.net، Rockstar، GOG، Xbox) مع إبقاء Discord شغّالاً. متابعة؟",
+    "kill_launchers_working": "جاري الإغلاق...",
+    "kill_launchers_none": "لا توجد لانشرات ألعاب مفتوحة حالياً",
+    "kill_launchers_done": "تم إغلاق {count} لانشر ({names})",
+    "kill_launchers_freed": "تم إغلاق {count} لانشر ({names}) — تحرير {freed} MB"
   },
   "account": {
     "current": "الحساب الحالي",
@@ -122,6 +129,8 @@
     "ea": "إي أيه أب",
     "riot": "راوت قيمز",
     "ubisoft": "يوبيسوفت",
+    "rockstar": "روكستار قيمز",
+    "gog": "GOG جالاكسي",
     "discord": "ديسكورد",
     "discord_canary": "ديسكورد كناري"
   },
@@ -189,7 +198,11 @@
     "booster_desc": "تنظيف الذاكرة وإغلاق البرامج الثقيلة عند تشغيل اللعبة",
     "manual_boost": "تعزيز يدوي الآن",
     "boost_stats": "تم التعزيز! تحرير {freed} MB | إغلاق {killed} برنامج",
-    "encryption_unavailable": "التشفير غير متاح في هذا النظام"
+    "encryption_unavailable": "التشفير غير متاح في هذا النظام",
+    "tray_notifications": "إشعارات ويندوز من شريط المهام",
+    "tray_notifications_desc": "عرض إشعار ويندوز عند تبديل الحساب من شريط المهام",
+    "test_notification": "تجربة",
+    "test_notification_body": "إشعارات ويندوز الأصلية تعمل بنجاح!"
   },
   "performance": {
     "cpu": "المعالج",
@@ -296,5 +309,24 @@
     "no_data": "لا توجد بيانات إضافية",
     "ago": "قبل",
     "never": "لم تشغّل بعد"
+  },
+  "power": {
+    "title": "خطة طاقة ويندوز",
+    "desc": "التبديل السريع بين خطط الأداء وتوفير الطاقة",
+    "balanced": "متوازن",
+    "high": "أداء عالي",
+    "ultimate": "أداء فائق",
+    "switched": "تم تغيير خطة الطاقة إلى",
+    "unsupported": "خطة الطاقة غير مدعومة في وضع الطاقة الحالي لجهازك"
+  },
+  "storage": {
+    "title": "الأقراص وتخزين الألعاب",
+    "desc": "المساحة المتبقية لكل قرص وأكبر الألعاب المثبتة",
+    "disks": "الأقراص المحلية",
+    "top_games": "أكبر الألعاب المثبتة",
+    "free_of": "متاح من",
+    "no_games": "لم يتم العثور على ألعاب بمعلومات حجم",
+    "games_total": "إجمالي الألعاب",
+    "open_folder": "فتح المجلد"
   }
 }

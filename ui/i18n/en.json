@@ -27,7 +27,14 @@
     "refresh": "Refresh",
     "add_account": "Add New Account",
     "grid_view": "Grid View",
-    "list_view": "List View"
+    "list_view": "List View",
+    "kill_launchers": "Kill Launchers",
+    "kill_launchers_title": "Close all running game launchers (keeps Discord open)",
+    "kill_launchers_confirm": "This will force-close all running game launchers (Steam, Epic, Riot, EA, Ubisoft, Battle.net, Rockstar, GOG, Xbox) while keeping Discord running. Continue?",
+    "kill_launchers_working": "Closing...",
+    "kill_launchers_none": "No running game launchers found",
+    "kill_launchers_done": "Closed {count} launcher(s) ({names})",
+    "kill_launchers_freed": "Closed {count} launcher(s) ({names}) — freed {freed} MB"
   },
   "account": {
     "current": "Current Account",
@@ -122,6 +129,8 @@
     "ea": "EA App",
     "riot": "Riot Games",
     "ubisoft": "Ubisoft Connect",
+    "rockstar": "Rockstar Games",
+    "gog": "GOG Galaxy",
     "discord": "Discord",
     "discord_canary": "Discord Canary"
   },
@@ -189,7 +198,11 @@
     "booster_desc": "Clean RAM and close heavy programs when launching games",
     "manual_boost": "Boost Now",
     "boost_stats": "Boost complete! Freed {freed} MB | Closed {killed} apps",
-    "encryption_unavailable": "Encryption is not available on this system"
+    "encryption_unavailable": "Encryption is not available on this system",
+    "tray_notifications": "Windows Tray Notifications",
+    "tray_notifications_desc": "Show a native Windows notification when switching accounts from the tray",
+    "test_notification": "Test",
+    "test_notification_body": "Native Windows notifications are working!"
   },
   "performance": {
     "cpu": "CPU",
@@ -296,5 +309,24 @@
     "no_data": "No additional data",
     "ago": "ago",
     "never": "Never played"
+  },
+  "power": {
+    "title": "Windows Power Plan",
+    "desc": "Quickly switch between performance and balanced power modes",
+    "balanced": "Balanced",
+    "high": "High Performance",
+    "ultimate": "Ultimate Performance",
+    "switched": "Power plan switched to",
+    "unsupported": "Power plan not supported on your current Windows power mode"
+  },
+  "storage": {
+    "title": "Disks & Game Storage",
+    "desc": "Free space per drive and largest installed games",
+    "disks": "Local Drives",
+    "top_games": "Largest Installed Games",
+    "free_of": "free of",
+    "no_games": "No installed games with size info found",
+    "games_total": "Games Total",
+    "open_folder": "Open Folder"
   }
 }

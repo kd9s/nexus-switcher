@@ -1,13 +1,18 @@
-use crate::steam::find_steam_path;
-use crate::storage::{hidden_cmd, local_appdata, roaming_appdata};
+use crate::steam::{find_steam_path, steam_library_roots};
+use crate::storage::{hidden_cmd, local_appdata, programdata_dir, roaming_appdata};
+use crate::vdf::{get_ci, get_str_ci, parse_vdf, read_text_file};
 use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
-use sysinfo::{ProcessesToUpdate, System};
-use windows::core::{w, Interface};
+use sysinfo::{Disks, ProcessesToUpdate, System};
+use windows::core::{w, Interface, GUID};
+use windows::Win32::Foundation::{
+    LocalFree, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HLOCAL,
+};
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, IDXGIFactory1, IDXGIAdapter3, DXGI_ADAPTER_DESC1,
     DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_QUERY_VIDEO_MEMORY_INFO,
@@ -15,6 +20,10 @@ use windows::Win32::Graphics::Dxgi::{
 use windows::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhOpenQueryW,
     PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_MORE_DATA,
+};
+use windows::Win32::System::Power::{
+    PowerEnumerate, PowerGetActiveScheme, PowerReadFriendlyName, PowerSetActiveScheme,
+    ACCESS_SCHEME,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP};
 
@@ -40,6 +49,28 @@ pub fn is_process_running_sync(image_name: &str) -> bool {
     sys.processes().values().any(|p| {
         p.name().to_string_lossy().to_ascii_lowercase() == target
     })
+}
+
+pub fn running_processes_lower_and_mem() -> (HashSet<String>, u64) {
+    let Ok(mut sys) = shared_sys().lock() else {
+        return (HashSet::new(), 0);
+    };
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    sys.refresh_memory();
+    let names = sys
+        .processes()
+        .values()
+        .map(|p| p.name().to_string_lossy().to_ascii_lowercase())
+        .collect();
+    (names, sys.used_memory())
+}
+
+pub fn current_used_memory_bytes() -> u64 {
+    let Ok(mut sys) = shared_sys().lock() else {
+        return 0;
+    };
+    sys.refresh_memory();
+    sys.used_memory()
 }
 
 // ===== Native Win32 PDH GPU Utilization Monitor (zero PowerShell subprocesses) =====
@@ -509,6 +540,9 @@ pub async fn clear_launcher_caches() -> Value {
             ("EA App", local.join("Electronic Arts").join("EA Desktop").join("Logs")),
             ("Ubisoft Connect", local.join("Ubisoft Game Launcher").join("cache").join("http2")),
             ("Riot Games", local.join("Riot Games").join("Riot Client").join("Logs")),
+            ("Rockstar Games", local.join("Rockstar Games").join("Launcher").join("Logs")),
+            ("GOG Galaxy", programdata_dir().join("GOG.com").join("Galaxy").join("webcache")),
+            ("GOG Galaxy", local.join("GOG.com").join("Galaxy").join("logs")),
         ];
 
         if let Some(steam) = find_steam_path() {
@@ -582,4 +616,544 @@ pub async fn restart_gpu_driver() -> Value {
         keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, 0);
     }
     json!({ "success": true })
+}
+
+// ===== Native Windows Power Plans (PowrProf API — UTF-16LE, zero codepage issues) =====
+
+const GUID_BALANCED: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
+const GUID_HIGH_PERFORMANCE: &str = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+const GUID_POWER_SAVER: &str = "a1841308-3541-4fab-bc81-f71556f20b4a";
+const GUID_ULTIMATE_PERFORMANCE: &str = "e9a42b02-d5df-448d-aa00-03f14749eb61";
+
+#[derive(Clone, Debug)]
+struct PowerSchemeInfo {
+    guid: GUID,
+    guid_str: String,
+    name: String,
+    preset: String,
+}
+
+fn guid_to_string(g: &GUID) -> String {
+    format!(
+        "{:08x}-{:04x}-{:04x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        g.data1,
+        g.data2,
+        g.data3,
+        g.data4[0],
+        g.data4[1],
+        g.data4[2],
+        g.data4[3],
+        g.data4[4],
+        g.data4[5],
+        g.data4[6],
+        g.data4[7]
+    )
+}
+
+fn parse_guid_str(raw: &str) -> Option<GUID> {
+    let hex: String = raw
+        .trim()
+        .trim_matches(|c| c == '{' || c == '}')
+        .chars()
+        .filter(|c| *c != '-')
+        .collect();
+    if hex.len() != 32 {
+        return None;
+    }
+    u128::from_str_radix(&hex, 16).ok().map(GUID::from_u128)
+}
+
+pub(crate) fn classify_power_plan(guid_str: &str, friendly_name: &str) -> &'static str {
+    let g = guid_str.trim().to_ascii_lowercase();
+    if g == GUID_BALANCED {
+        return "balanced";
+    }
+    if g == GUID_HIGH_PERFORMANCE {
+        return "high";
+    }
+    if g == GUID_POWER_SAVER {
+        return "saver";
+    }
+    if g == GUID_ULTIMATE_PERFORMANCE {
+        return "ultimate";
+    }
+    let lower = friendly_name.trim().to_lowercase();
+    if lower.contains("ultimate")
+        || lower.contains("الأداء الأمثل")
+        || lower.contains("الأداء الفائق")
+        || lower.contains("الأمثل")
+    {
+        return "ultimate";
+    }
+    if lower.contains("high performance")
+        || lower.contains("أداء عال")
+        || lower.contains("الأداء العالي")
+    {
+        return "high";
+    }
+    if lower.contains("balanced") || lower.contains("متوازن") {
+        return "balanced";
+    }
+    if lower.contains("power saver") || lower.contains("موفر الطاقة") {
+        return "saver";
+    }
+    "custom"
+}
+
+fn read_scheme_friendly_name(guid: &GUID) -> String {
+    let mut size: u32 = 0;
+    let first = unsafe {
+        PowerReadFriendlyName(None, Some(guid), None, None, None, &mut size)
+    };
+    if (first != ERROR_SUCCESS && first != ERROR_MORE_DATA) || size == 0 {
+        return guid_to_string(guid);
+    }
+    let mut buf = vec![0u8; size as usize];
+    let second = unsafe {
+        PowerReadFriendlyName(
+            None,
+            Some(guid),
+            None,
+            None,
+            Some(buf.as_mut_ptr()),
+            &mut size,
+        )
+    };
+    if second != ERROR_SUCCESS {
+        return guid_to_string(guid);
+    }
+    let u16s: Vec<u16> = buf[..size as usize]
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|&ch| ch != 0)
+        .collect();
+    let s = String::from_utf16_lossy(&u16s).trim().to_string();
+    if s.is_empty() {
+        guid_to_string(guid)
+    } else {
+        s
+    }
+}
+
+fn enumerate_power_schemes() -> Vec<PowerSchemeInfo> {
+    let mut out = Vec::new();
+    let mut index: u32 = 0;
+    loop {
+        let mut guid = GUID::default();
+        let mut size = std::mem::size_of::<GUID>() as u32;
+        let status = unsafe {
+            PowerEnumerate(
+                None,
+                None,
+                None,
+                ACCESS_SCHEME,
+                index,
+                Some(&mut guid as *mut GUID as *mut u8),
+                &mut size,
+            )
+        };
+        if status == ERROR_NO_MORE_ITEMS {
+            break;
+        }
+        if status != ERROR_SUCCESS {
+            break;
+        }
+        let guid_str = guid_to_string(&guid);
+        let name = read_scheme_friendly_name(&guid);
+        let preset = classify_power_plan(&guid_str, &name).to_string();
+        out.push(PowerSchemeInfo {
+            guid,
+            guid_str,
+            name,
+            preset,
+        });
+        index += 1;
+        if index > 64 {
+            break;
+        }
+    }
+    out
+}
+
+fn get_active_power_guid() -> Option<GUID> {
+    let mut ptr: *mut GUID = std::ptr::null_mut();
+    let status = unsafe { PowerGetActiveScheme(None, &mut ptr) };
+    if status != ERROR_SUCCESS || ptr.is_null() {
+        return None;
+    }
+    let guid = unsafe { *ptr };
+    unsafe {
+        let _ = LocalFree(HLOCAL(ptr as *mut _));
+    }
+    Some(guid)
+}
+
+fn build_power_plan_payload() -> Value {
+    let active_guid = get_active_power_guid();
+    let active_guid_str = active_guid.as_ref().map(guid_to_string).unwrap_or_default();
+    let schemes = enumerate_power_schemes();
+
+    let active_info = schemes
+        .iter()
+        .find(|s| s.guid_str.eq_ignore_ascii_case(&active_guid_str));
+
+    let active_name = active_info
+        .map(|s| s.name.clone())
+        .or_else(|| active_guid.as_ref().map(read_scheme_friendly_name))
+        .unwrap_or_default();
+
+    let active_preset = active_info
+        .map(|s| s.preset.clone())
+        .unwrap_or_else(|| classify_power_plan(&active_guid_str, &active_name).to_string());
+
+    // Deduplicate plans per preset for a clean UI list while keeping active first
+    let mut seen_presets: HashSet<String> = HashSet::new();
+    let mut plans_json: Vec<Value> = Vec::new();
+    for s in &schemes {
+        let is_active = s.guid_str.eq_ignore_ascii_case(&active_guid_str);
+        if s.preset != "custom" && !is_active && !seen_presets.insert(s.preset.clone()) {
+            continue;
+        }
+        if is_active && s.preset != "custom" {
+            seen_presets.insert(s.preset.clone());
+        }
+        plans_json.push(json!({
+            "guid": s.guid_str,
+            "name": s.name,
+            "preset": s.preset,
+            "active": is_active
+        }));
+    }
+
+    json!({
+        "available": !active_guid_str.is_empty(),
+        "activeGuid": active_guid_str,
+        "activeName": active_name,
+        "activePreset": active_preset,
+        "plans": plans_json
+    })
+}
+
+#[tauri::command]
+pub async fn get_power_plan() -> Value {
+    tauri::async_runtime::spawn_blocking(build_power_plan_payload)
+        .await
+        .unwrap_or_else(|_| json!({ "available": false }))
+}
+
+#[tauri::command]
+pub async fn set_power_plan(preset: String) -> Value {
+    let preset_clean = preset.trim().to_ascii_lowercase();
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical_str = match preset_clean.as_str() {
+            "balanced" => GUID_BALANCED,
+            "high" | "high_performance" => GUID_HIGH_PERFORMANCE,
+            "ultimate" | "ultimate_performance" => GUID_ULTIMATE_PERFORMANCE,
+            "saver" | "power_saver" => GUID_POWER_SAVER,
+            other => {
+                if let Some(custom_guid) = parse_guid_str(other) {
+                    let status = unsafe { PowerSetActiveScheme(None, Some(&custom_guid)) };
+                    let mut payload = build_power_plan_payload();
+                    payload["success"] = json!(status == ERROR_SUCCESS);
+                    if status != ERROR_SUCCESS {
+                        payload["error"] = json!(format!("Windows rejected scheme switch (code {})", status.0));
+                    }
+                    return payload;
+                }
+                return json!({ "success": false, "error": "Unknown power plan preset." });
+            }
+        };
+
+        let schemes = enumerate_power_schemes();
+        let target_preset_key = match preset_clean.as_str() {
+            "high_performance" => "high",
+            "ultimate_performance" => "ultimate",
+            "power_saver" => "saver",
+            p => p,
+        };
+
+        // 1. Prefer exact canonical GUID if already installed, else any existing scheme matching this preset
+        //    (avoids creating duplicate Ultimate Performance plans!)
+        let existing = schemes
+            .iter()
+            .find(|s| s.guid_str.eq_ignore_ascii_case(canonical_str))
+            .or_else(|| schemes.iter().find(|s| s.preset == target_preset_key));
+
+        let target_guid = if let Some(found) = existing {
+            Some(found.guid)
+        } else {
+            // Try activating canonical GUID directly first, then duplicate once if hidden
+            let direct = parse_guid_str(canonical_str);
+            if let Some(g) = direct {
+                let status = unsafe { PowerSetActiveScheme(None, Some(&g)) };
+                if status == ERROR_SUCCESS {
+                    let mut payload = build_power_plan_payload();
+                    payload["success"] = json!(true);
+                    return payload;
+                }
+            }
+            // Duplicate hidden scheme (e.g. Ultimate Performance on Windows 10/11)
+            let dup = hidden_cmd("powercfg")
+                .args(["-duplicatescheme", canonical_str])
+                .output();
+            if let Ok(out) = dup {
+                if out.status.success() {
+                    let text = String::from_utf8_lossy(&out.stdout);
+                    // Extract GUID from output: "Power Scheme GUID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx ..."
+                    text.split_whitespace()
+                        .find_map(parse_guid_str)
+                        .or_else(|| {
+                            enumerate_power_schemes()
+                                .into_iter()
+                                .find(|s| s.preset == target_preset_key)
+                                .map(|s| s.guid)
+                        })
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        };
+
+        let Some(guid) = target_guid else {
+            let mut payload = build_power_plan_payload();
+            payload["success"] = json!(false);
+            payload["error"] = json!("This power plan is not supported by your Windows power mode (e.g. Modern Standby).");
+            return payload;
+        };
+
+        let status = unsafe { PowerSetActiveScheme(None, Some(&guid)) };
+        let mut payload = build_power_plan_payload();
+        if status == ERROR_SUCCESS {
+            payload["success"] = json!(true);
+        } else {
+            payload["success"] = json!(false);
+            payload["error"] = json!(format!("Failed to switch power plan (code {}).", status.0));
+        }
+        payload
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }))
+}
+
+// ===== Disk Space & Top Games Storage Breakdown =====
+
+fn extract_drive_letter(path_str: &str) -> String {
+    let bytes = path_str.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        format!("{}:", (bytes[0] as char).to_ascii_uppercase())
+    } else {
+        String::new()
+    }
+}
+
+#[tauri::command]
+pub async fn get_storage_overview() -> Value {
+    tauri::async_runtime::spawn_blocking(|| {
+        let gb = 1_073_741_824.0_f64;
+
+        // 1. Local Disks via sysinfo
+        let disks_list = Disks::new_with_refreshed_list();
+        let mut disk_map: BTreeMap<String, Value> = BTreeMap::new();
+        for d in disks_list.list() {
+            let total = d.total_space();
+            if total == 0 {
+                continue;
+            }
+            let mount = d.mount_point().to_string_lossy().into_owned();
+            if mount.is_empty() {
+                continue;
+            }
+            let avail = d.available_space();
+            let used = total.saturating_sub(avail);
+            let pct = ((used as f64 / total as f64) * 100.0).round() as u64;
+            let key = mount.to_ascii_uppercase();
+            disk_map.entry(key).or_insert_with(|| {
+                json!({
+                    "mount": mount,
+                    "drive": extract_drive_letter(&mount),
+                    "name": d.name().to_string_lossy().into_owned(),
+                    "fs": d.file_system().to_string_lossy().into_owned(),
+                    "totalBytes": total,
+                    "usedBytes": used,
+                    "availableBytes": avail,
+                    "usagePercent": pct,
+                    "totalGB": format!("{:.1}", total as f64 / gb),
+                    "usedGB": format!("{:.1}", used as f64 / gb),
+                    "availableGB": format!("{:.1}", avail as f64 / gb)
+                })
+            });
+        }
+        let disks: Vec<Value> = disk_map.into_values().collect();
+
+        // 2. Installed Game Sizes (fast manifest reads: Steam .acf + Epic .item)
+        struct GameSizeEntry {
+            name: String,
+            id: String,
+            platform: &'static str,
+            size_bytes: u64,
+            drive: String,
+            install_path: String,
+        }
+
+        let mut games: Vec<GameSizeEntry> = Vec::new();
+        let mut seen_steam: HashSet<String> = HashSet::new();
+
+        if let Some(steam_path) = find_steam_path() {
+            for root in steam_library_roots(&steam_path) {
+                let apps_dir = root.join("steamapps");
+                let Ok(entries) = fs::read_dir(&apps_dir) else {
+                    continue;
+                };
+                for entry in entries.flatten() {
+                    let fname = entry.file_name().to_string_lossy().into_owned();
+                    if !fname.starts_with("appmanifest_") || !fname.ends_with(".acf") {
+                        continue;
+                    }
+                    let Ok(content) = read_text_file(&entry.path()) else {
+                        continue;
+                    };
+                    let parsed = parse_vdf(&content);
+                    let Some(state) = get_ci(&parsed, "AppState") else {
+                        continue;
+                    };
+                    let name = get_str_ci(state, "name").unwrap_or_default();
+                    let app_id = get_str_ci(state, "appid").unwrap_or_default();
+                    if name.is_empty()
+                        || app_id.is_empty()
+                        || name == "Steamworks Common Redistributables"
+                        || !seen_steam.insert(app_id.clone())
+                    {
+                        continue;
+                    }
+                    let size_bytes = get_str_ci(state, "SizeOnDisk")
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(0);
+                    let install_dir = get_str_ci(state, "installdir").unwrap_or_default();
+                    let full_path = if !install_dir.is_empty() {
+                        apps_dir.join("common").join(&install_dir)
+                    } else {
+                        apps_dir.clone()
+                    };
+                    let path_str = full_path.to_string_lossy().into_owned();
+                    let drive = extract_drive_letter(&path_str);
+                    if size_bytes > 0 {
+                        games.push(GameSizeEntry {
+                            name,
+                            id: app_id,
+                            platform: "steam",
+                            size_bytes,
+                            drive,
+                            install_path: path_str,
+                        });
+                    }
+                }
+            }
+        }
+
+        // Epic Games manifests
+        let epic_manifests = programdata_dir()
+            .join("Epic")
+            .join("EpicGamesLauncher")
+            .join("Data")
+            .join("Manifests");
+        if let Ok(entries) = fs::read_dir(&epic_manifests) {
+            for entry in entries.flatten() {
+                let fname = entry.file_name().to_string_lossy().into_owned();
+                if !fname.ends_with(".item") {
+                    continue;
+                }
+                if let Ok(raw) = fs::read_to_string(entry.path()) {
+                    if let Ok(item) = serde_json::from_str::<Value>(&raw) {
+                        let display = item.get("DisplayName").and_then(|v| v.as_str()).unwrap_or("");
+                        let app_name = item.get("AppName").and_then(|v| v.as_str()).unwrap_or("");
+                        let size_bytes = item
+                            .get("InstallSize")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0);
+                        let loc = item
+                            .get("InstallLocation")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        if !display.is_empty() && !app_name.is_empty() && size_bytes > 0 {
+                            games.push(GameSizeEntry {
+                                name: display.to_string(),
+                                id: app_name.to_string(),
+                                platform: "epic",
+                                size_bytes,
+                                drive: extract_drive_letter(loc),
+                                install_path: loc.to_string(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        games.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+        let total_games_bytes: u64 = games.iter().map(|g| g.size_bytes).sum();
+        let total_games_count = games.len();
+        let max_game_bytes = games.first().map(|g| g.size_bytes).unwrap_or(1).max(1);
+
+        let top_games: Vec<Value> = games
+            .into_iter()
+            .take(10)
+            .map(|g| {
+                let share_pct = ((g.size_bytes as f64 / max_game_bytes as f64) * 100.0).round() as u64;
+                json!({
+                    "name": g.name,
+                    "id": g.id,
+                    "platform": g.platform,
+                    "sizeBytes": g.size_bytes,
+                    "sizeGB": format!("{:.1}", g.size_bytes as f64 / gb),
+                    "drive": g.drive,
+                    "installPath": g.install_path,
+                    "barPercent": share_pct.max(4)
+                })
+            })
+            .collect();
+
+        json!({
+            "success": true,
+            "disks": disks,
+            "topGames": top_games,
+            "totalGamesBytes": total_games_bytes,
+            "totalGamesGB": format!("{:.1}", total_games_bytes as f64 / gb),
+            "totalGamesCount": total_games_count
+        })
+    })
+    .await
+    .unwrap_or_else(|e| json!({ "success": false, "error": e.to_string() }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_standard_and_localized_power_plans() {
+        assert_eq!(classify_power_plan(GUID_BALANCED, "متوازن"), "balanced");
+        assert_eq!(classify_power_plan(GUID_HIGH_PERFORMANCE, "أداء عالٍ"), "high");
+        assert_eq!(classify_power_plan(GUID_POWER_SAVER, "Power saver"), "saver");
+        assert_eq!(
+            classify_power_plan("34a65880-1c2b-4d2c-9468-52ac910a83c6", "الأداء الأمثل"),
+            "ultimate"
+        );
+        assert_eq!(
+            classify_power_plan("11111111-2222-3333-4444-555555555555", "Ultimate Performance"),
+            "ultimate"
+        );
+        assert_eq!(
+            classify_power_plan("11111111-2222-3333-4444-555555555555", "My Laptop Plan"),
+            "custom"
+        );
+    }
+
+    #[test]
+    fn parses_and_formats_guids_roundtrip() {
+        let g = parse_guid_str(GUID_BALANCED).expect("valid guid");
+        assert_eq!(guid_to_string(&g), GUID_BALANCED);
+        assert!(parse_guid_str("not-a-guid").is_none());
+    }
 }

@@ -1,7 +1,10 @@
-use crate::performance::is_process_running_sync;
+use crate::performance::{
+    current_used_memory_bytes, is_process_running_sync, running_processes_lower_and_mem,
+};
 use crate::storage::{
-    copy_tree_safe, hidden_cmd, is_safe_account_name, local_appdata, read_platform_active_state,
-    remove_path_safe, roaming_appdata, sessions_dir, write_platform_active_state,
+    copy_tree_safe, documents_dir, hidden_cmd, is_safe_account_name, local_appdata,
+    programdata_dir, read_platform_active_state, remove_path_safe, roaming_appdata, sessions_dir,
+    write_platform_active_state,
 };
 use chrono::Utc;
 use regex::Regex;
@@ -40,6 +43,8 @@ const KNOWN_PLATFORMS: &[&str] = &[
     "ea",
     "ubisoft",
     "battlenet",
+    "rockstar",
+    "gog",
     "discord",
     "discord_canary",
 ];
@@ -111,6 +116,64 @@ fn get_platform_spec(platform: &str) -> Option<PlatformSpec> {
                 path: roaming.join("Battle.net"),
             }],
         }),
+        "rockstar" => {
+            let docs = documents_dir();
+            Some(PlatformSpec {
+                process: "Launcher.exe",
+                kill: &[
+                    "Launcher.exe",
+                    "LauncherPatcher.exe",
+                    "SocialClubHelper.exe",
+                    "RockstarErrorHandler.exe",
+                ],
+                kill_delay_ms: 2500,
+                launch_delay_ms: 1000,
+                use_tcno_style: false,
+                roots: vec![
+                    SessionRoot {
+                        slot: "SocialClub",
+                        path: docs.join("Rockstar Games").join("Social Club"),
+                    },
+                    SessionRoot {
+                        slot: "LauncherDocs",
+                        path: docs.join("Rockstar Games").join("Launcher"),
+                    },
+                    SessionRoot {
+                        slot: "LauncherLocal",
+                        path: local.join("Rockstar Games").join("Launcher"),
+                    },
+                ],
+            })
+        }
+        "gog" => {
+            let progdata = programdata_dir();
+            Some(PlatformSpec {
+                process: "GalaxyClient.exe",
+                kill: &[
+                    "GalaxyClient.exe",
+                    "GalaxyClient Helper.exe",
+                    "GOG Galaxy Notifications Renderer.exe",
+                    "GalaxyCommunication.exe",
+                ],
+                kill_delay_ms: 2500,
+                launch_delay_ms: 1000,
+                use_tcno_style: false,
+                roots: vec![
+                    SessionRoot {
+                        slot: "Config",
+                        path: progdata.join("GOG.com").join("Galaxy").join("config.json"),
+                    },
+                    SessionRoot {
+                        slot: "Storage",
+                        path: progdata.join("GOG.com").join("Galaxy").join("storage"),
+                    },
+                    SessionRoot {
+                        slot: "LocalConfig",
+                        path: local.join("GOG.com").join("Galaxy").join("Configuration"),
+                    },
+                ],
+            })
+        }
         "discord" | "discord_canary" => {
             let (proc_name, dir_name) = if platform == "discord_canary" {
                 ("DiscordCanary.exe", "discordcanary")
@@ -757,6 +820,49 @@ pub fn launch_platform_internal(platform: &str) -> bool {
         }
         "ubisoft" => hidden_cmd("cmd").args(["/C", "start", "", "uplay://"]).spawn().is_ok(),
         "battlenet" => hidden_cmd("cmd").args(["/C", "start", "", "battlenet://"]).spawn().is_ok(),
+        "rockstar" => {
+            let mut candidates: Vec<PathBuf> = Vec::new();
+            let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+            for sub in [
+                "SOFTWARE\\WOW6432Node\\Rockstar Games\\Launcher",
+                "SOFTWARE\\Rockstar Games\\Launcher",
+            ] {
+                if let Ok(key) = hklm.open_subkey(sub) {
+                    if let Ok(dir) = key.get_value::<String, _>("InstallFolder") {
+                        candidates.push(PathBuf::from(&dir).join("LauncherPatcher.exe"));
+                        candidates.push(PathBuf::from(&dir).join("Launcher.exe"));
+                    }
+                }
+            }
+            candidates.push(PathBuf::from("C:\\Program Files\\Rockstar Games\\Launcher\\LauncherPatcher.exe"));
+            candidates.push(PathBuf::from("C:\\Program Files\\Rockstar Games\\Launcher\\Launcher.exe"));
+            if let Some(exe) = candidates.into_iter().find(|p| p.exists()) {
+                Command::new(exe).spawn().is_ok()
+            } else {
+                false
+            }
+        }
+        "gog" => {
+            let mut candidates: Vec<PathBuf> = Vec::new();
+            let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+            for sub in [
+                "SOFTWARE\\WOW6432Node\\GOG.com\\GalaxyClient\\paths",
+                "SOFTWARE\\GOG.com\\GalaxyClient\\paths",
+            ] {
+                if let Ok(key) = hklm.open_subkey(sub) {
+                    if let Ok(dir) = key.get_value::<String, _>("client") {
+                        candidates.push(PathBuf::from(&dir).join("GalaxyClient.exe"));
+                    }
+                }
+            }
+            candidates.push(PathBuf::from("C:\\Program Files (x86)\\GOG Galaxy\\GalaxyClient.exe"));
+            candidates.push(PathBuf::from("C:\\Program Files\\GOG Galaxy\\GalaxyClient.exe"));
+            if let Some(exe) = candidates.into_iter().find(|p| p.exists()) {
+                Command::new(exe).spawn().is_ok()
+            } else {
+                hidden_cmd("cmd").args(["/C", "start", "", "goggalaxy://"]).spawn().is_ok()
+            }
+        }
         "discord" => {
             if launch_discord_variant("Discord", "Discord.exe") {
                 true
@@ -1320,4 +1426,146 @@ pub fn rename_platform_session(platform: String, old_name: String, new_name: Str
         }
     }
     json!({ "success": true })
+}
+
+/// Game launchers closed by "Kill All Launchers".
+/// Deliberately excludes Discord / Discord Canary so voice calls are never dropped.
+pub(crate) const LAUNCHER_KILL_GROUPS: &[(&str, &[&str])] = &[
+    ("Steam", &["steam.exe", "steamwebhelper.exe"]),
+    (
+        "Epic Games",
+        &[
+            "EpicGamesLauncher.exe",
+            "EpicWebHelper.exe",
+            "EpicOnlineServicesUserHelper.exe",
+            "EpicOnlineServicesHost.exe",
+            "EpicOnlineServices.exe",
+        ],
+    ),
+    (
+        "Riot Games",
+        &[
+            "RiotClientServices.exe",
+            "RiotClientUx.exe",
+            "RiotClientCrashHandler.exe",
+        ],
+    ),
+    (
+        "EA App",
+        &["EADesktop.exe", "EABackgroundService.exe", "Link2EA.exe"],
+    ),
+    (
+        "Ubisoft Connect",
+        &["upc.exe", "UplayWebCore.exe", "UbisoftGameLauncher.exe"],
+    ),
+    (
+        "Battle.net",
+        &["Battle.net.exe", "Agent.exe", "Battle.net Launcher.exe"],
+    ),
+    (
+        "Rockstar Games",
+        &[
+            "Launcher.exe",
+            "LauncherPatcher.exe",
+            "SocialClubHelper.exe",
+            "RockstarErrorHandler.exe",
+        ],
+    ),
+    (
+        "GOG Galaxy",
+        &[
+            "GalaxyClient.exe",
+            "GalaxyClient Helper.exe",
+            "GOG Galaxy Notifications Renderer.exe",
+            "GalaxyCommunication.exe",
+        ],
+    ),
+    ("Xbox", &["XboxPcApp.exe", "XboxAppServices.exe"]),
+];
+
+#[tauri::command]
+pub async fn kill_all_launchers() -> Value {
+    let (running, used_before) =
+        tauri::async_runtime::spawn_blocking(running_processes_lower_and_mem)
+            .await
+            .unwrap_or_else(|_| (HashSet::new(), 0));
+
+    let mut closed_launchers: Vec<String> = Vec::new();
+    let mut to_kill: Vec<&'static str> = Vec::new();
+
+    for &(label, procs) in LAUNCHER_KILL_GROUPS {
+        let mut group_running = false;
+        for &p in procs {
+            if running.contains(&p.to_ascii_lowercase()) {
+                group_running = true;
+                to_kill.push(p);
+            }
+        }
+        if group_running {
+            closed_launchers.push(label.to_string());
+        }
+    }
+
+    if to_kill.is_empty() {
+        return json!({
+            "success": true,
+            "closedLaunchers": [],
+            "closedCount": 0,
+            "killedProcesses": 0,
+            "freedMB": 0
+        });
+    }
+
+    let killed_count = to_kill.len();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        for proc_name in to_kill {
+            let _ = hidden_cmd("taskkill")
+                .args(["/F", "/IM", proc_name, "/T"])
+                .output();
+        }
+    })
+    .await;
+
+    tokio::time::sleep(Duration::from_millis(900)).await;
+
+    let used_after = tauri::async_runtime::spawn_blocking(current_used_memory_bytes)
+        .await
+        .unwrap_or(used_before);
+    let freed_mb = used_before.saturating_sub(used_after) / (1024 * 1024);
+
+    json!({
+        "success": true,
+        "closedLaunchers": closed_launchers,
+        "closedCount": closed_launchers.len(),
+        "killedProcesses": killed_count,
+        "freedMB": freed_mb
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_all_supported_platforms_including_rockstar_and_gog() {
+        for &plat in KNOWN_PLATFORMS {
+            let spec = get_platform_spec(plat).expect("known platform must have spec");
+            assert!(!spec.process.is_empty());
+            assert!(!spec.roots.is_empty());
+        }
+        assert!(get_platform_spec("rockstar").is_some());
+        assert!(get_platform_spec("gog").is_some());
+        assert!(get_platform_spec("nonexistent_launcher").is_none());
+    }
+
+    #[test]
+    fn kill_all_launchers_covers_game_launchers_and_preserves_discord() {
+        assert!(LAUNCHER_KILL_GROUPS.len() >= 9);
+        for &(label, procs) in LAUNCHER_KILL_GROUPS {
+            assert!(!label.to_ascii_lowercase().contains("discord"));
+            for &p in procs {
+                assert!(!p.to_ascii_lowercase().contains("discord"));
+            }
+        }
+    }
 }

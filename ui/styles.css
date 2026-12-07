@@ -1929,7 +1929,8 @@ body::before {
 /* iOS switch: used by the existing toggle buttons in Settings / Performance */
 #toggleAutoStart,
 #toggleEncryption,
-#toggleGameBooster {
+#toggleGameBooster,
+#toggleTrayNotifications {
     position: relative;
     width: 51px;
     height: 31px;
@@ -1944,11 +1945,13 @@ body::before {
 }
 #toggleAutoStart > *,
 #toggleEncryption > *,
-#toggleGameBooster > * { display: none !important; }
+#toggleGameBooster > *,
+#toggleTrayNotifications > * { display: none !important; }
 
 #toggleAutoStart::after,
 #toggleEncryption::after,
-#toggleGameBooster::after {
+#toggleGameBooster::after,
+#toggleTrayNotifications::after {
     content: '';
     position: absolute;
     top: 2px;
@@ -1962,10 +1965,12 @@ body::before {
 }
 #toggleAutoStart:hover,
 #toggleEncryption:hover,
-#toggleGameBooster:hover { background: rgba(120, 120, 128, 0.4); }
+#toggleGameBooster:hover,
+#toggleTrayNotifications:hover { background: rgba(120, 120, 128, 0.4); }
 #toggleAutoStart:active::after,
 #toggleEncryption:active::after,
-#toggleGameBooster:active::after { width: 32px; }
+#toggleGameBooster:active::after,
+#toggleTrayNotifications:active::after { width: 32px; }
 
 /* "on" state: the app marks active toggles with these classes */
 #toggleAutoStart.active, #toggleAutoStart.enabled, #toggleAutoStart.btn-primary, #toggleAutoStart.on,
@@ -2148,13 +2153,16 @@ body::before {
 /* Toggle "on" detection via inner icon (Chromium :has) */
 #toggleAutoStart:has(.fa-toggle-on),
 #toggleEncryption:has(.fa-toggle-on),
-#toggleGameBooster:has(.fa-toggle-on) { background: var(--success); }
+#toggleGameBooster:has(.fa-toggle-on),
+#toggleTrayNotifications:has(.fa-toggle-on) { background: var(--success); }
 #toggleAutoStart:has(.fa-toggle-on)::after,
 #toggleEncryption:has(.fa-toggle-on)::after,
-#toggleGameBooster:has(.fa-toggle-on)::after { transform: translateX(20px); }
+#toggleGameBooster:has(.fa-toggle-on)::after,
+#toggleTrayNotifications:has(.fa-toggle-on)::after { transform: translateX(20px); }
 [dir="rtl"] #toggleAutoStart::after,
 [dir="rtl"] #toggleEncryption::after,
-[dir="rtl"] #toggleGameBooster::after { left: 2px; right: auto; }
+[dir="rtl"] #toggleGameBooster::after,
+[dir="rtl"] #toggleTrayNotifications::after { left: 2px; right: auto; }
 
 /* ---------- Bug-fix pass ---------- */
 
@@ -2162,7 +2170,8 @@ body::before {
    !important is needed so the iOS look wins over those inline styles. */
 #toggleAutoStart,
 #toggleEncryption,
-#toggleGameBooster {
+#toggleGameBooster,
+#toggleTrayNotifications {
     background: rgba(120, 120, 128, 0.32) !important;
     border: none !important;
     box-shadow: none !important;
@@ -2173,12 +2182,15 @@ body::before {
 #toggleAutoStart:has(.fa-toggle-on),
 #toggleEncryption.active-acc-btn,
 #toggleEncryption:has(.fa-toggle-on),
+#toggleTrayNotifications.active-acc-btn,
+#toggleTrayNotifications:has(.fa-toggle-on),
 #toggleGameBooster:has(.fa-rocket) {
     background: var(--success) !important;
 }
 
 #toggleAutoStart.active-acc-btn::after,
 #toggleEncryption.active-acc-btn::after,
+#toggleTrayNotifications.active-acc-btn::after,
 #toggleGameBooster:has(.fa-rocket)::after {
     transform: translateX(20px);
 }
@@ -2186,12 +2198,15 @@ body::before {
 /* RTL: the knob must travel the other way (switch starts on the right) */
 [dir="rtl"] #toggleAutoStart::after,
 [dir="rtl"] #toggleEncryption::after,
+[dir="rtl"] #toggleTrayNotifications::after,
 [dir="rtl"] #toggleGameBooster::after { left: auto; right: 2px; }
 
 [dir="rtl"] #toggleAutoStart.active-acc-btn::after,
 [dir="rtl"] #toggleAutoStart:has(.fa-toggle-on)::after,
 [dir="rtl"] #toggleEncryption.active-acc-btn::after,
 [dir="rtl"] #toggleEncryption:has(.fa-toggle-on)::after,
+[dir="rtl"] #toggleTrayNotifications.active-acc-btn::after,
+[dir="rtl"] #toggleTrayNotifications:has(.fa-toggle-on)::after,
 [dir="rtl"] #toggleGameBooster:has(.fa-rocket)::after { transform: translateX(-20px); }
 
 /* spinner shown while the autostart state is loading */
@@ -2589,6 +2604,20 @@ html[dir="ltr"] .assign-popup { direction: ltr !important; }
     filter: brightness(1.1);
 }
 
+.btn-danger-soft {
+    background: rgba(255, 69, 58, 0.14);
+    color: var(--danger);
+}
+
+.btn-danger-soft:hover:not(:disabled) {
+    background: rgba(255, 69, 58, 0.24);
+}
+
+.btn-danger-soft:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
 /* In-App Update Progress Bar */
 .update-actions-row {
     display: flex;
@@ -2621,4 +2650,176 @@ html[dir="ltr"] .assign-popup { direction: ltr !important; }
 .update-progress-text {
     font-size: 0.78rem;
     color: var(--text-muted);
+}
+
+/* Windows Power Plan & Disk/Game Storage Breakdown */
+.power-plan-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-secondary);
+}
+
+.power-plan-badge:empty {
+    display: none;
+}
+
+.power-plan-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 0.55rem;
+}
+
+.power-plan-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-sm);
+    background: rgba(120, 120, 128, 0.18);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.power-plan-btn:hover:not(:disabled) {
+    background: rgba(120, 120, 128, 0.3);
+    color: var(--text-main);
+}
+
+.power-plan-btn.active {
+    background: rgba(10, 132, 255, 0.2);
+    border-color: var(--primary);
+    color: #fff;
+    box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.35);
+}
+
+.power-plan-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.storage-subsection-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 0.55rem;
+}
+
+.storage-disks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.65rem;
+}
+
+.storage-disk-item {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.7rem 0.85rem;
+}
+
+.storage-disk-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+}
+
+.storage-disk-label {
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--text-main);
+}
+
+.storage-disk-sub {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
+.storage-bar-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    overflow: hidden;
+    margin-bottom: 0.35rem;
+}
+
+.storage-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--primary);
+    transition: width 0.4s ease;
+}
+
+.storage-bar-fill--warn { background: var(--warning); }
+.storage-bar-fill--danger { background: var(--danger); }
+
+.storage-games-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.storage-game-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: var(--radius-sm);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border);
+}
+
+.storage-game-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.storage-game-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.28rem;
+}
+
+.storage-game-name {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.storage-game-size {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.storage-game-meta {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-inline-start: 0.4rem;
+}
+
+.storage-game-open-btn {
+    padding: 0.3rem 0.55rem;
+    font-size: 0.75rem;
+    flex-shrink: 0;
 }

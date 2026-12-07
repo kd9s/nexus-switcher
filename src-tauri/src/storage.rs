@@ -41,6 +41,16 @@ pub fn home_dir() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from("C:\\Users\\Default"))
 }
 
+pub fn documents_dir() -> PathBuf {
+    home_dir().join("Documents")
+}
+
+pub fn programdata_dir() -> PathBuf {
+    env::var("PROGRAMDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("C:\\ProgramData"))
+}
+
 /// Uses `%APPDATA%\nexus-switcher` so the standalone Rust build shares existing
 /// PlatformSessions and nexus-data seamlessly with the installed app.
 pub fn user_data_dir() -> PathBuf {

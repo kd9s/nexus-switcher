@@ -95,6 +95,8 @@ const PLATFORM_META = {
     ea: { name: 'EA App', icon: 'fa-solid fa-gamepad', color: '#ff4747', launch: () => ipcRenderer.invoke('launch-platform', 'ea') },
     ubisoft: { name: 'Ubisoft Connect', icon: 'fa-solid fa-u', color: '#0070ff', launch: () => ipcRenderer.invoke('launch-platform', 'ubisoft') },
     battlenet: { name: 'Battle.net', icon: 'fa-brands fa-battle-net', color: '#00a4e4', launch: () => ipcRenderer.invoke('launch-platform', 'battlenet') },
+    rockstar: { name: 'Rockstar Games', icon: 'fa-solid fa-star', color: '#f59e0b', launch: () => ipcRenderer.invoke('launch-platform', 'rockstar') },
+    gog: { name: 'GOG Galaxy', icon: 'fa-solid fa-compact-disc', color: '#7e22ce', launch: () => ipcRenderer.invoke('launch-platform', 'gog') },
     discord: { name: 'Discord', icon: 'fa-brands fa-discord', color: '#5865F2', launch: () => ipcRenderer.invoke('launch-platform', 'discord') },
     discord_canary: { name: 'Discord Canary', icon: 'fa-brands fa-discord', color: '#eab308', launch: () => ipcRenderer.invoke('launch-platform', 'discord_canary') }
 };
@@ -1037,6 +1039,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    // Windows Tray Notifications Toggle & Test Button
+    const toggleTrayNotifBtn = document.getElementById('toggleTrayNotifications');
+    const testTrayNotifBtn = document.getElementById('testTrayNotificationBtn');
+    const initialTrayNotif = localStorage.getItem('nexus_tray_notifications') !== 'false';
+    tauriInvoke('set_tray_notifications_enabled', { enabled: initialTrayNotif }).catch(() => {});
+    if (toggleTrayNotifBtn) {
+        updateAutoStartBtn(toggleTrayNotifBtn, initialTrayNotif);
+        toggleTrayNotifBtn.addEventListener('click', async () => {
+            const nextState = !toggleTrayNotifBtn.classList.contains('active-acc-btn');
+            localStorage.setItem('nexus_tray_notifications', String(nextState));
+            updateAutoStartBtn(toggleTrayNotifBtn, nextState);
+            await tauriInvoke('set_tray_notifications_enabled', { enabled: nextState }).catch(() => {});
+        });
+    }
+    if (testTrayNotifBtn) {
+        testTrayNotifBtn.addEventListener('click', async () => {
+            testTrayNotifBtn.disabled = true;
+            try {
+                const res = await tauriInvoke('send_windows_notification', {
+                    title: 'Nexus Switcher',
+                    body: t('settings.test_notification_body')
+                });
+                if (!res || !res.success) {
+                    showToast((res && res.error) || t('common.error'), 'error');
+                }
+            } catch (e) {
+                showToast(e.message || t('common.error'), 'error');
+            } finally {
+                setTimeout(() => { testTrayNotifBtn.disabled = false; }, 1200);
+            }
+        });
+    }
+
     // Filter & Search Logic
     const searchInput = document.getElementById('gameSearchInput');
     const platformFilter = document.getElementById('platformFilter');
@@ -1246,6 +1281,62 @@ document.addEventListener('DOMContentLoaded', async () => {
                 await renderPlatformAccountsSections();
             }
         }, 1200);
+    });
+
+    // Kill All Launchers (Header button + Tray listener)
+    const formatKillLaunchersMsg = (res) => {
+        const closed = Array.isArray(res?.closedLaunchers) ? res.closedLaunchers : [];
+        if (closed.length === 0) return { text: t('header.kill_launchers_none'), type: 'info' };
+        const names = closed.join(', ');
+        const freed = Number(res?.freedMB || 0);
+        const tpl = freed > 0 ? t('header.kill_launchers_freed') : t('header.kill_launchers_done');
+        const text = tpl
+            .replace('{count}', String(closed.length))
+            .replace('{names}', names)
+            .replace('{freed}', String(freed));
+        return { text, type: 'success' };
+    };
+
+    const killAllLaunchersBtn = document.getElementById('killAllLaunchersBtn');
+    if (killAllLaunchersBtn) {
+        killAllLaunchersBtn.addEventListener('click', async () => {
+            const ok = await askConfirm(t('header.kill_launchers_confirm'), {
+                title: t('header.kill_launchers'),
+                confirmText: t('header.kill_launchers'),
+                danger: true
+            });
+            if (!ok) return;
+            const origHtml = killAllLaunchersBtn.innerHTML;
+            killAllLaunchersBtn.disabled = true;
+            killAllLaunchersBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${escapeHtml(t('header.kill_launchers_working'))}</span>`;
+            try {
+                const res = await tauriInvoke('kill_all_launchers');
+                const { text, type } = formatKillLaunchersMsg(res);
+                showToast(text, type, { title: t('header.kill_launchers'), duration: 5000 });
+                await checkSteamStatus();
+                await loadSteamAccounts();
+                if (typeof renderPlatformAccountsSections === 'function') {
+                    await renderPlatformAccountsSections();
+                }
+                tauriInvoke('refresh_tray_menu').catch(() => {});
+            } catch (e) {
+                showToast(e.message || t('common.error'), 'error');
+            } finally {
+                killAllLaunchersBtn.innerHTML = origHtml;
+                killAllLaunchersBtn.disabled = false;
+            }
+        });
+    }
+
+    tauriListen('tray-launchers-killed', async (_e, res) => {
+        if (!res) return;
+        const { text, type } = formatKillLaunchersMsg(res);
+        showToast(text, type, { title: t('header.kill_launchers'), duration: 4500 });
+        await checkSteamStatus();
+        await loadSteamAccounts();
+        if (typeof renderPlatformAccountsSections === 'function') {
+            await renderPlatformAccountsSections();
+        }
     });
 
     // Update Checker
@@ -2574,7 +2665,8 @@ function buildBackupPayload() {
                 boosterProcesses: boosterProcesses,
                 viewMode: localStorage.getItem('nexus_view_mode') || 'grid',
                 themeColor: localStorage.getItem('nexus_theme_color') || '',
-                steamLaunchMode: steamLaunchMode || 'normal'
+                steamLaunchMode: steamLaunchMode || 'normal',
+                trayNotifications: localStorage.getItem('nexus_tray_notifications') !== 'false'
             }
         }
     };
@@ -2646,6 +2738,12 @@ function applyRestoredBackupData(d, applySettings = false) {
                 steamLaunchMode = s.steamLaunchMode;
                 localStorage.setItem('nexus_steam_launch_mode', s.steamLaunchMode);
                 tauriInvoke('set_steam_launch_mode', { mode: s.steamLaunchMode }).catch(() => {});
+            }
+            if (typeof s.trayNotifications === 'boolean') {
+                localStorage.setItem('nexus_tray_notifications', String(s.trayNotifications));
+                tauriInvoke('set_tray_notifications_enabled', { enabled: s.trayNotifications }).catch(() => {});
+                const notifBtn = document.getElementById('toggleTrayNotifications');
+                if (notifBtn) updateToggleButton(notifBtn, s.trayNotifications);
             }
             if ((s.lang === 'ar' || s.lang === 'en') && s.lang !== currentLang) {
                 setLanguage(s.lang).catch(() => {});
@@ -2750,6 +2848,8 @@ window.addEventListener('DOMContentLoaded', async () => {
                 setTimeout(() => {
                     startPerformanceMonitor();
                     renderServerStatusWidget();
+                    loadPowerPlanWidget();
+                    loadStorageOverviewWidget();
                 }, 100);
             } else {
                 stopPerformanceMonitor();
@@ -2780,9 +2880,160 @@ window.addEventListener('DOMContentLoaded', async () => {
         if (verEl2) verEl2.innerText = `v${v}`;
     });
     
-    // VRAM Optimizer
+    // VRAM Optimizer + Power Plan + Storage Overview
     initVramOptimizer();
+    initPowerPlanControls();
+    const refreshStorageBtn = document.getElementById('refreshStorageBtn');
+    if (refreshStorageBtn) {
+        refreshStorageBtn.addEventListener('click', () => loadStorageOverviewWidget());
+    }
 });
+
+// ===========================================
+// ===== Windows Power Plan Switcher =====
+// ===========================================
+
+function renderPowerPlanState(data) {
+    const badge = document.getElementById('powerPlanActiveBadge');
+    const container = document.getElementById('powerPlanButtons');
+    if (badge) {
+        badge.innerText = (data && data.activeName) ? data.activeName : '-';
+    }
+    if (container) {
+        const activePreset = (data && data.activePreset) || '';
+        container.querySelectorAll('.power-plan-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-power-preset') === activePreset);
+        });
+    }
+}
+
+async function loadPowerPlanWidget() {
+    try {
+        const data = await tauriInvoke('get_power_plan');
+        renderPowerPlanState(data);
+    } catch (e) {
+        console.error('get_power_plan:', e);
+    }
+}
+
+function initPowerPlanControls() {
+    const container = document.getElementById('powerPlanButtons');
+    const refreshBtn = document.getElementById('refreshPowerPlanBtn');
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', () => loadPowerPlanWidget());
+    }
+    if (!container) return;
+    container.querySelectorAll('.power-plan-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const preset = btn.getAttribute('data-power-preset');
+            if (!preset) return;
+            const allBtns = container.querySelectorAll('.power-plan-btn');
+            allBtns.forEach(b => { b.disabled = true; });
+            try {
+                const res = await tauriInvoke('set_power_plan', { preset });
+                renderPowerPlanState(res);
+                if (res && res.success) {
+                    showToast(`${t('power.switched')}: ${res.activeName || preset}`, 'success', { title: t('power.title') });
+                } else {
+                    showToast((res && res.error) || t('power.unsupported'), 'error', { title: t('power.title') });
+                }
+            } catch (e) {
+                showToast(e.message || t('common.error'), 'error');
+            } finally {
+                allBtns.forEach(b => { b.disabled = false; });
+            }
+        });
+    });
+}
+
+// ===========================================
+// ===== Disks & Top Games Storage Breakdown =====
+// ===========================================
+
+async function loadStorageOverviewWidget() {
+    const disksEl = document.getElementById('storageDisksList');
+    const gamesEl = document.getElementById('storageTopGamesList');
+    const summaryEl = document.getElementById('storageGamesSummary');
+    if (!disksEl && !gamesEl) return;
+
+    try {
+        const res = await tauriInvoke('get_storage_overview');
+        if (!res || !res.success) return;
+
+        if (summaryEl) {
+            if (res.totalGamesCount > 0) {
+                summaryEl.innerText = `${t('storage.games_total')}: ${res.totalGamesGB} GB (${res.totalGamesCount})`;
+            } else {
+                summaryEl.innerText = '';
+            }
+        }
+
+        if (disksEl) {
+            const disks = Array.isArray(res.disks) ? res.disks : [];
+            if (disks.length === 0) {
+                disksEl.innerHTML = `<div style="color: var(--text-muted); font-size: 0.82rem;">-</div>`;
+            } else {
+                disksEl.innerHTML = disks.map(d => {
+                    const pct = Number(d.usagePercent || 0);
+                    const barClass = pct >= 90 ? 'storage-bar-fill--danger' : (pct >= 75 ? 'storage-bar-fill--warn' : '');
+                    const label = escapeHtml(d.drive || d.mount || '');
+                    const vol = d.name ? ` (${escapeHtml(d.name)})` : '';
+                    return `
+                        <div class="storage-disk-item">
+                            <div class="storage-disk-top">
+                                <span class="storage-disk-label">${label}${vol}</span>
+                                <span class="storage-disk-sub">${pct}%</span>
+                            </div>
+                            <div class="storage-bar-track">
+                                <div class="storage-bar-fill ${barClass}" style="width: ${Math.min(100, Math.max(2, pct))}%;"></div>
+                            </div>
+                            <div class="storage-disk-sub">${escapeHtml(d.availableGB)} GB ${escapeHtml(t('storage.free_of'))} ${escapeHtml(d.totalGB)} GB</div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        if (gamesEl) {
+            const topGames = Array.isArray(res.topGames) ? res.topGames : [];
+            if (topGames.length === 0) {
+                gamesEl.innerHTML = `<div style="color: var(--text-muted); font-size: 0.82rem;">${escapeHtml(t('storage.no_games'))}</div>`;
+            } else {
+                gamesEl.innerHTML = topGames.map((g, idx) => {
+                    const platLabel = g.platform === 'steam' ? 'Steam' : (g.platform === 'epic' ? 'Epic' : escapeHtml(g.platform || ''));
+                    const drivePart = g.drive ? ` • ${escapeHtml(g.drive)}` : '';
+                    const pct = Math.min(100, Math.max(4, Number(g.barPercent || 10)));
+                    return `
+                        <div class="storage-game-row">
+                            <div class="storage-game-info">
+                                <div class="storage-game-top">
+                                    <span class="storage-game-name">${escapeHtml(g.name)}<span class="storage-game-meta">${platLabel}${drivePart}</span></span>
+                                    <span class="storage-game-size">${escapeHtml(g.sizeGB)} GB</span>
+                                </div>
+                                <div class="storage-bar-track" style="margin-bottom: 0; height: 5px;">
+                                    <div class="storage-bar-fill" style="width: ${pct}%;"></div>
+                                </div>
+                            </div>
+                            ${g.installPath ? `<button type="button" class="btn storage-game-open-btn" data-storage-open-idx="${idx}" title="${escapeHtml(t('storage.open_folder'))}"><i class="fa-solid fa-folder-open"></i></button>` : ''}
+                        </div>
+                    `;
+                }).join('');
+
+                gamesEl.querySelectorAll('[data-storage-open-idx]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const i = Number(btn.getAttribute('data-storage-open-idx'));
+                        const item = topGames[i];
+                        if (item && item.installPath) {
+                            tauriInvoke('open_folder', { folderPath: item.installPath }).catch(() => {});
+                        }
+                    });
+                });
+            }
+        }
+    } catch (e) {
+        console.error('get_storage_overview:', e);
+    }
+}
 
 // ===========================================
 // ===== VRAM Optimizer =====
