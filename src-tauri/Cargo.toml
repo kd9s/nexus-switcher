@@ -1,6 +1,6 @@
 [package]
 name = "nexus-switcher"
-version = "2.2.0"
+version = "2.2.1"
 description = "Nexus Switcher - Steam & Multi-Platform Account & Game Manager"
 authors = ["kd9s"]
 license = "MIT"
@@ -25,8 +25,9 @@ winreg = "0.55"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Security_Cryptography",
-    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Memory",
+    "Win32_UI_Input_KeyboardAndMouse",
 ] }
 windows = { version = "0.57", features = [
     "Win32_Foundation",

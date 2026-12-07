@@ -1,7 +1,6 @@
 {
   "app": {
-    "title": "Nexus Switcher | مدير حسابات الألعاب",
-    "version": "الإصدار"
+    "title": "Nexus Switcher | مدير حسابات الألعاب"
   },
   "nav": {
     "accounts": "حسابات ستيم",
@@ -37,10 +36,8 @@
     "kill_launchers_freed": "تم إغلاق {count} لانشر ({names}) — تحرير {freed} MB"
   },
   "account": {
-    "current": "الحساب الحالي",
     "logged_in": "داخل الحساب",
     "login": "دخول للحساب",
-    "active_now": "نشط الآن",
     "switch": "تبديل للحساب",
     "switching": "جاري التبديل...",
     "copy_id": "نسخ Steam ID",
@@ -52,14 +49,11 @@
     "notes_placeholder": "اكتب ملاحظاتك عن هذا الحساب...",
     "games_owned": "لعبة",
     "wallet_balance": "الرصيد",
-    "no_balance": "غير متاح",
     "save_notes": "حفظ",
-    "other_accounts": "حسابات أخرى",
     "all_accounts": "جميع الحسابات",
     "choose_account": "اختر حساباً للدخول",
     "open_profile": "فتح الملف الشخصي",
-    "login_hint": "اضغط للدخول بهذا الحساب"
-    ,
+    "login_hint": "اضغط للدخول بهذا الحساب",
     "rename": "إعادة تسمية",
     "rename_prompt": "اكتب الاسم الجديد للحساب:",
     "rename_exists": "هذا الاسم موجود بالفعل",
@@ -77,7 +71,6 @@
     "open_launcher": "فتح اللانشر",
     "launcher_running": "اللانشر يعمل",
     "launcher_stopped": "اللانشر متوقف",
-    "epic_switch_hint": "تم التبديل. انتظر 15–30 ثانية. إذا ظهر تسجيل الدخول: أعد حفظ الجلسة بعد تسجيل الدخول في Epic.",
     "epic_save_hint": "لـ Epic: سجّل دخولك في اللانشر ثم احفظ الجلسة (يُحفظ Config + Registry مثل TcNo). أعد الحفظ لكل حساب بعد هذا التحديث.",
     "save_session_btn": "حفظ جلسة جديدة"
   },
@@ -86,7 +79,6 @@
     "no_accounts": "لا يوجد حسابات مسجلة حالياً في Steam.",
     "no_session_title": "لا يوجد حساب نشط",
     "no_session_desc": "اختر أحد الحسابات أدناه واضغط «دخول للحساب» لفتح Steam وتسجيل الدخول.",
-    "session_active_title": "أنت داخل الحساب",
     "session_active_desc": "الحسابات الأخرى يمكن التبديل إليها بضغطة واحدة.",
     "open_steam_login": "فتح Steam لتسجيل الدخول",
     "steam_online": "Steam يعمل",
@@ -97,7 +89,8 @@
     "mode_normal": "عادي",
     "mode_silent": "صامت",
     "mode_nofriends": "بدون أصدقاء",
-    "mode_bigpicture": "Big Picture"
+    "mode_bigpicture": "Big Picture",
+    "checking_status": "جاري التحقق من ستيم..."
   },
   "game": {
     "free_games": "عروض الألعاب المجانية",
@@ -109,17 +102,16 @@
     "all_platforms": "جميع المنصات",
     "assign_account": "تعيين حساب",
     "remove_assignment": "إزالة التعيين",
-    "linked_to": "مرتبطة بـ",
     "unknown_owner": "غير محدد",
-    "playtime": "وقت اللعب",
     "hours": "ساعة",
     "minutes": "دقيقة",
-    "never_played": "لم تُلعب بعد",
     "last_played": "آخر تشغيل",
     "none_installed": "لم يتم العثور على ألعاب مثبتة.",
     "searching": "جاري البحث عن الألعاب المثبتة...",
     "change_cover": "تغيير الغلاف",
-    "assign_for": "تعيين حساب لـ"
+    "assign_for": "تعيين حساب لـ",
+    "free_games_error": "تعذر جلب الألعاب المجانية",
+    "free_games_empty": "لا توجد عروض حالياً"
   },
   "platforms": {
     "steam": "ستيم",
@@ -138,9 +130,7 @@
     "title": "النسخ الاحتياطي",
     "info": "النسخ الاحتياطي التلقائي مفعّل — يحفظ جميع حساباتك، جلسات Steam، ملاحظاتك، أوقات اللعب، والأغلفة المخصصة تلقائياً.",
     "create_backup": "نسخ احتياطي الآن",
-    "create_desc": "حفظ جميع البيانات في ملف",
     "restore_backup": "استعادة من نسخة",
-    "restore_desc": "استرجاع البيانات من ملف",
     "open_folder": "فتح مجلد النسخ الاحتياطي",
     "open_folder_desc": "استعراض ملفات النسخ الاحتياطي المحفوظة",
     "open_folder_btn": "فتح المجلد",
@@ -153,16 +143,15 @@
     "import_success": "تم استيراد النسخة الاحتياطية بنجاح!",
     "backing_up": "جاري النسخ...",
     "restoring": "جاري الاستعادة...",
-    "success": "تمت العملية بنجاح",
     "error": "حدث خطأ أثناء العملية",
-    "select_file": "اختر ملف النسخة",
     "steam_backup_btn": "نسخ الآن",
     "steam_restore_btn": "استعادة النسخة",
     "steam_copying": "جاري نسخ الملفات... قد يستغرق ذلك دقيقة.",
     "steam_restoring": "جاري استعادة الملفات...",
     "steam_success": "تم النسخ الاحتياطي بنجاح في Documents/NexusSteamBackup",
     "steam_restore_success": "تمت الاستعادة بنجاح!",
-    "steam_no_backup": "لا توجد نسخة احتياطية سابقة."
+    "steam_no_backup": "لا توجد نسخة احتياطية سابقة.",
+    "last_auto_backup": "آخر نسخ تلقائي:"
   },
   "settings": {
     "language": "اللغة",
@@ -177,23 +166,21 @@
     "disabled": "معطل",
     "encryption": "تشفير البيانات",
     "encryption_desc": "تشفير ملفات الحسابات والملاحظات تلقائياً",
-    "encryption_active": "مفعّل (محمي بحساب ويندوز)",
     "check_updates": "البحث عن تحديثات",
     "check_updates_desc": "تحقق من توفر إصدار جديد من البرنامج",
-    "checking": "جاري الفحص...",
     "up_to_date": "أنت تستخدم أحدث إصدار",
     "update_available": "يتوفر تحديث جديد",
     "current_version": "الإصدار الحالي",
-    "latest_version": "أحدث إصدار",
-    "download_update": "تحميل التحديث",
     "install_update_now": "تحميل وتثبيت الآن",
     "downloading_update": "جاري تنزيل التحديث...",
     "launching_installer": "جاري تشغيل المثبّت...",
     "view_on_github": "عرض على GitHub",
     "update_download_failed": "تعذّر تحميل التحديث",
+    "update_check_error": "حدث خطأ أثناء البحث عن تحديثات",
+    "connection_error": "خطأ في الاتصال",
+    "update_available_toast": "يتوفر تحديث جديد! v{latest} (الإصدار الحالي: v{current})",
     "about": "حول البرنامج",
     "about_desc": "أداة متقدمة لإدارة حسابات الألعاب ومكتبة المنصات",
-    "info": "معلومات",
     "booster": "وضع تعزيز الأداء",
     "booster_desc": "تنظيف الذاكرة وإغلاق البرامج الثقيلة عند تشغيل اللعبة",
     "manual_boost": "تعزيز يدوي الآن",
@@ -202,13 +189,13 @@
     "tray_notifications": "إشعارات ويندوز من شريط المهام",
     "tray_notifications_desc": "عرض إشعار ويندوز عند تبديل الحساب من شريط المهام",
     "test_notification": "تجربة",
-    "test_notification_body": "إشعارات ويندوز الأصلية تعمل بنجاح!"
+    "test_notification_body": "إشعارات ويندوز الأصلية تعمل بنجاح!",
+    "target_processes": "العمليات المستهدفة:"
   },
   "performance": {
     "cpu": "المعالج",
     "ram": "الذاكرة",
     "gpu": "كرت الشاشة",
-    "usage": "الاستخدام",
     "cores": "نواة",
     "no_gpu": "لا توجد بيانات GPU متاحة",
     "uptime": "وقت التشغيل",
@@ -217,7 +204,6 @@
   "modal": {
     "close": "إلغاء",
     "ok": "حسناً",
-    "save": "حفظ",
     "confirm": "تأكيد",
     "save_session": "حفظ الجلسة",
     "pick_platform": "اختر المنصة",
@@ -228,7 +214,6 @@
     "account_name_placeholder": "مثال: حسابي الأول",
     "account_name_optional": "(اختياري) إذا تركته فاضي، التطبيق يسميه تلقائياً.",
     "saving_session": "جاري الحفظ... لا تغلق النافذة (قد يستغرق دقيقة)",
-    "name_required": "اكتب اسم الحساب في الحقل أولاً",
     "open_launcher": "فتح اللانشر",
     "open_launcher_hint": "تم فتح اللانشر. سجّل دخولك ثم ارجع واكتب اسم الحساب واضغط حفظ الجلسة.",
     "epic_new_login": "تسجيل دخول بحساب آخر",
@@ -239,11 +224,10 @@
     "invalid_name": "اسم الحساب غير صالح. تجنّب الرموز \\ / : * ? < > | والأسماء المحجوزة مثل CON."
   },
   "common": {
-    "yes": "نعم",
-    "no": "لا",
     "loading": "جاري التحميل...",
     "error": "خطأ",
-    "success": "نجح",
+    "retry": "إعادة المحاولة",
+    "unexpected_error": "حدث خطأ غير متوقع",
     "today": "اليوم",
     "yesterday": "أمس",
     "days_ago": "قبل {n} أيام",
@@ -253,21 +237,19 @@
   "toast": {
     "account_switched": "تم التبديل إلى الحساب",
     "account_switch_failed": "فشل تبديل الحساب",
-    "game_launched": "تم تشغيل اللعبة",
-    "boost_complete": "تم تعزيز الأداء",
-    "boost_freed": "تم تحرير الذاكرة",
     "backup_success": "تم إنشاء النسخة الاحتياطية",
     "backup_failed": "فشل إنشاء النسخة",
     "restore_success": "تمت الاستعادة بنجاح",
     "update_available": "يتوفر تحديث جديد",
-    "up_to_date": "أنت تستخدم أحدث إصدار",
     "notes_saved": "تم حفظ الملاحظات",
     "copied_clipboard": "تم النسخ إلى الحافظة",
     "encryption_enabled": "تم تفعيل التشفير",
     "encryption_disabled": "تم تعطيل التشفير",
     "language_changed": "تم تغيير اللغة",
     "session_saved": "تم حفظ الجلسة بنجاح",
-    "epic_opening": "جاري فتح Epic... انتظر حتى يظهر الحساب"
+    "epic_opening": "جاري فتح Epic... انتظر حتى يظهر الحساب",
+    "discord_new_login": "تم فتح ديسكورد على شاشة الدخول — سجّل دخولك بحساب ({name}) وسيحفظ تلقائياً!",
+    "discord_switch_login": "تم فتح ديسكورد لتسجيل الدخول بحساب ({name}) لأول مرة — سجّل دخولك وسيحفظ تلقائياً!"
   },
   "servers": {
     "title": "حالة خوادم Steam",
@@ -294,7 +276,10 @@
     "confirm_cache": "سيتم حذف ملفات Shader Cache. الألعاب قد تكون أبطأ في التحميل لأول مرة بعد التنظيف. متابعة؟",
     "confirm_launcher_cache": "سيتم تنظيف كاش المتصفح والملفات المؤقتة لـ Steam وDiscord وEpic وغيرها دون المساس بحساباتك أو تسجيل الدخول. متابعة؟",
     "confirm_driver": "سيتم إعادة تشغيل GPU Driver. ستظهر الشاشة سوداء لثانية واحدة (طبيعي تماماً). متابعة؟",
-    "no_files": "لا توجد ملفات كاش للتنظيف"
+    "no_files": "لا توجد ملفات كاش للتنظيف",
+    "unavailable": "غير متاح",
+    "folders": "مجلد",
+    "vram_cleared": "تم تفريغ VRAM"
   },
   "gameinfo": {
     "title": "معلومات اللعبة",
@@ -303,11 +288,10 @@
     "last_played": "آخر تشغيل",
     "total_playtime": "إجمالي وقت اللعب",
     "sessions": "الجلسات",
-    "install_dir": "مجلد التثبيت",
     "open_folder": "فتح المجلد",
     "view_steam_page": "صفحة في Steam",
-    "no_data": "لا توجد بيانات إضافية",
     "ago": "قبل",
+    "days": "يوم",
     "never": "لم تشغّل بعد"
   },
   "power": {

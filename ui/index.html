@@ -2,11 +2,11 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' ipc: http://ipc.localhost; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com data:; img-src 'self' asset: http://asset.localhost data: https: http:; connect-src 'self' ipc: http://ipc.localhost https:; media-src 'self' file:;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' ipc: http://ipc.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' asset: http://asset.localhost data: https: http:; connect-src 'self' ipc: http://ipc.localhost https:; media-src 'self' data:;">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="app.title">Nexus Switcher | مدير حسابات الألعاب</title>
     <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="assets/fontawesome/css/all.min.css" onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'">
+    <link rel="stylesheet" href="assets/fontawesome/css/all.min.css">
 </head>
 <body>
     <div class="app-container">
@@ -16,7 +16,7 @@
                 <i class="fa-solid fa-gamepad brand-icon"></i>
                 <h2>Nexus<span>Switcher</span></h2>
             </div>
-            
+
             <nav class="nav-menu">
                 <a href="#" class="nav-item active" data-target="accounts">
                     <i class="fa-brands fa-steam"></i>
@@ -47,10 +47,10 @@
             <div class="sidebar-footer">
                 <div class="system-status" id="steamStatusContainer">
                     <span class="status-dot" id="steamStatusDot"></span>
-                    <span id="steamStatusText">جاري التحقق من ستيم...</span>
+                    <span id="steamStatusText" data-i18n="steam.checking_status">جاري التحقق من ستيم...</span>
                 </div>
-                <div style="margin-top: 0.5rem; font-size: 0.7rem; color: var(--text-muted);">
-                    <span id="appVersionDisplay">v1.0.0</span>
+                <div class="sidebar-version">
+                    <span id="appVersionDisplay">v2.2.1</span>
                 </div>
             </div>
         </aside>
@@ -92,7 +92,7 @@
                         <div class="accounts-search-box">
                             <i class="fa-solid fa-magnifying-glass"></i>
                             <input type="text" id="accountSearchInput" data-i18n-placeholder="account.search_placeholder" placeholder="ابحث عن حساب أو منصة..." autocomplete="off" spellcheck="false">
-                            <button type="button" id="clearAccountSearchBtn" class="accounts-search-clear" style="display: none;" aria-label="clear">
+                            <button type="button" id="clearAccountSearchBtn" class="accounts-search-clear is-hidden" aria-label="clear">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>
@@ -111,25 +111,23 @@
                                 </div>
                             </div>
                             <div id="accountsHero"></div>
-                            <div class="accounts-section-label" id="accountsSectionLabel" style="display: none;"></div>
+                            <div class="accounts-section-label is-hidden" id="accountsSectionLabel"></div>
                             <div class="accounts-grid" id="accountsGrid"></div>
                         </section>
                         <div id="platformAccountsContainer" class="platform-accounts-container"></div>
-                        <div id="accountsSearchEmpty" class="info-box" style="display: none;">
-                            <i class="fa-solid fa-magnifying-glass" style="font-size: 1.5rem; margin-bottom: 0.4rem; opacity: 0.6;"></i>
+                        <div id="accountsSearchEmpty" class="info-box is-hidden">
+                            <i class="fa-solid fa-magnifying-glass search-empty-icon"></i>
                             <p data-i18n="account.no_search_results">لا توجد حسابات مطابقة للبحث</p>
                         </div>
                     </div>
                 </div>
 
                 <!-- Launcher View -->
-                <div id="view-launcher" class="view-section" style="display: none;">
+                <div id="view-launcher" class="view-section is-hidden">
                     <div class="accounts-grid">
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #1b2838; color: white;">
-                                    <i class="fa-brands fa-steam"></i>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-steam"><i class="fa-brands fa-steam"></i></div>
                             </div>
                             <div class="card-body">
                                 <h3>Steam</h3>
@@ -141,9 +139,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #313131; color: white;">
-                                    <i class="fa-solid fa-e"></i>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-epic"><i class="fa-solid fa-e"></i></div>
                             </div>
                             <div class="card-body">
                                 <h3>Epic Games</h3>
@@ -155,9 +151,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #00a4e4; color: white;">
-                                    <i class="fa-brands fa-battle-net"></i>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-battlenet"><i class="fa-brands fa-battle-net"></i></div>
                             </div>
                             <div class="card-body">
                                 <h3>Battle.net</h3>
@@ -169,9 +163,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #107c10; color: white;">
-                                    <i class="fa-brands fa-xbox"></i>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-xbox"><i class="fa-brands fa-xbox"></i></div>
                             </div>
                             <div class="card-body">
                                 <h3>Xbox</h3>
@@ -183,9 +175,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #ff4747; color: white;">
-                                    <strong style="font-size: 1.5rem;">EA</strong>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-ea"><strong class="tile-glyph-lg">EA</strong></div>
                             </div>
                             <div class="card-body">
                                 <h3>EA App</h3>
@@ -197,9 +187,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #eb0029; color: white;">
-                                    <i class="fa-solid fa-r"></i>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-riot"><i class="fa-solid fa-r"></i></div>
                             </div>
                             <div class="card-body">
                                 <h3>Riot Games</h3>
@@ -211,9 +199,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #0070ff; color: white;">
-                                    <i class="fa-solid fa-u"></i>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-ubisoft"><i class="fa-solid fa-u"></i></div>
                             </div>
                             <div class="card-body">
                                 <h3>Ubisoft Connect</h3>
@@ -225,9 +211,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #5865F2; color: white;">
-                                    <i class="fa-brands fa-discord"></i>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-discord"><i class="fa-brands fa-discord"></i></div>
                             </div>
                             <div class="card-body">
                                 <h3>Discord</h3>
@@ -239,9 +223,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #eab308; color: #111;">
-                                    <i class="fa-brands fa-discord"></i>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-canary"><i class="fa-brands fa-discord"></i></div>
                             </div>
                             <div class="card-body">
                                 <h3>Discord Canary</h3>
@@ -253,9 +235,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #f59e0b; color: #111;">
-                                    <strong style="font-size: 1.45rem;">R★</strong>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-rockstar"><strong class="tile-glyph-md">R★</strong></div>
                             </div>
                             <div class="card-body">
                                 <h3>Rockstar Games</h3>
@@ -267,9 +247,7 @@
                         </div>
                         <div class="account-card">
                             <div class="card-header">
-                                <div class="profile-pic placeholder-pic" style="background: #7e22ce; color: white;">
-                                    <strong style="font-size: 1.15rem;">GOG</strong>
-                                </div>
+                                <div class="profile-pic placeholder-pic tile-gog"><strong class="tile-glyph-sm">GOG</strong></div>
                             </div>
                             <div class="card-body">
                                 <h3>GOG Galaxy</h3>
@@ -283,37 +261,37 @@
                 </div>
 
                 <!-- Games View -->
-                <div id="view-games" class="view-section" style="display: none;">
-                    
+                <div id="view-games" class="view-section is-hidden">
                     <!-- Free Games Tracker Widget -->
-                    <div id="freeGamesWidget" class="account-card" style="display: block; margin-bottom: 1rem; padding: 1rem; border: 1px solid #107c10; background: linear-gradient(145deg, rgba(16, 124, 16, 0.1) 0%, rgba(0,0,0,0.4) 100%);">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-                            <h4 style="margin: 0; display: flex; align-items: center; gap: 0.5rem; color: #fff;">
-                                <i class="fa-solid fa-gift" style="color: #107c10;"></i> <span data-i18n="game.free_games">عروض الألعاب المجانية</span>
+                    <div id="freeGamesWidget" class="account-card card-block free-games-widget">
+                        <div class="card-row-between mb-sm">
+                            <h4 class="free-games-heading">
+                                <i class="fa-solid fa-gift icon-success-alt"></i>
+                                <span data-i18n="game.free_games">عروض الألعاب المجانية</span>
                             </h4>
-                            <button class="btn" id="refreshFreeGamesBtn" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;">
+                            <button class="btn btn-xs" id="refreshFreeGamesBtn">
                                 <i class="fa-solid fa-arrows-rotate"></i>
                             </button>
                         </div>
-                        <div id="freeGamesList" style="display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; scrollbar-width: thin; -ms-overflow-style: none;">
-                            <div style="color: var(--text-muted); font-size: 0.85rem;"><i class="fa-solid fa-spinner fa-spin"></i> <span data-i18n="common.loading">جاري التحميل...</span></div>
+                        <div id="freeGamesList" class="free-games-strip">
+                            <div class="muted-sm"><i class="fa-solid fa-spinner fa-spin"></i> <span data-i18n="common.loading">جاري التحميل...</span></div>
                         </div>
                     </div>
 
-                    <div class="games-controls" style="display: flex; gap: 0.75rem; margin-bottom: 1rem;">
-                        <div class="search-box" style="flex: 1; position: relative;">
-                            <i class="fa-solid fa-search" style="position: absolute; right: 0.85rem; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.85rem;"></i>
-                            <input type="text" id="gameSearchInput" data-i18n-placeholder="game.search_placeholder" placeholder="ابحث عن لعبة..." style="width: 100%; padding: 0.55rem 2.25rem 0.55rem 0.75rem; border-radius: var(--radius-sm); background: var(--bg-elevated); border: 1px solid var(--border-strong); color: var(--text-main); font-family: inherit;">
+                    <div class="games-controls">
+                        <div class="games-search-box">
+                            <i class="fa-solid fa-search games-search-icon"></i>
+                            <input type="text" id="gameSearchInput" class="games-search-input" data-i18n-placeholder="game.search_placeholder" placeholder="ابحث عن لعبة...">
                         </div>
-                        <select id="platformFilter" style="padding: 0.55rem 0.75rem; border-radius: var(--radius-sm); background: var(--bg-elevated); border: 1px solid var(--border-strong); color: var(--text-main); cursor: pointer; font-family: inherit; appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22white%22><path d=%22M7 10l5 5 5-5H7z%22/></svg>'); background-repeat: no-repeat; background-position: left 0.75rem center; background-size: 16px; padding-left: 2.25rem;">
-                            <option value="all" data-i18n="game.all_platforms" style="background: #1a1a1a; color: white;">جميع المنصات</option>
-                            <option value="steam" style="background: #1a1a1a; color: white;">Steam</option>
-                            <option value="epic" style="background: #1a1a1a; color: white;">Epic Games</option>
-                            <option value="xbox" style="background: #1a1a1a; color: white;">Xbox</option>
-                            <option value="ea" style="background: #1a1a1a; color: white;">EA App</option>
-                            <option value="battlenet" style="background: #1a1a1a; color: white;">Battle.net</option>
-                            <option value="gog" style="background: #1a1a1a; color: white;">GOG Galaxy</option>
-                            <option value="rockstar" style="background: #1a1a1a; color: white;">Rockstar Games</option>
+                        <select id="platformFilter" class="games-platform-select">
+                            <option value="all" data-i18n="game.all_platforms">جميع المنصات</option>
+                            <option value="steam">Steam</option>
+                            <option value="epic">Epic Games</option>
+                            <option value="xbox">Xbox</option>
+                            <option value="ea">EA App</option>
+                            <option value="battlenet">Battle.net</option>
+                            <option value="gog">GOG Galaxy</option>
+                            <option value="rockstar">Rockstar Games</option>
                         </select>
                     </div>
                     <div class="accounts-grid" id="installedGamesGrid">
@@ -325,127 +303,132 @@
                 </div>
 
                 <!-- Performance Monitor View -->
-                <div id="view-performance" class="view-section" style="display: none;">
-                    <div style="display: flex; flex-direction: column; gap: 1rem;">
+                <div id="view-performance" class="view-section is-hidden">
+                    <div class="perf-stack">
                         <!-- CPU -->
-                        <div class="account-card" style="display: block;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                        <div class="account-card card-block">
+                            <div class="card-row-between mb-xs">
                                 <div>
-                                    <h3 style="margin: 0;"><i class="fa-solid fa-microchip" style="color: var(--primary); margin-left: 0.5rem;"></i> <span data-i18n="performance.cpu">المعالج</span></h3>
-                                    <p id="perfCpuModel" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;"></p>
+                                    <h3 class="card-title"><i class="fa-solid fa-microchip card-icon text-primary"></i><span data-i18n="performance.cpu">المعالج</span></h3>
+                                    <p id="perfCpuModel" class="card-subtext"></p>
                                 </div>
-                                <span id="perfCpuText" style="font-size: 1.25rem; font-weight: 600;">0%</span>
+                                <span id="perfCpuText" class="metric-value-lg">0%</span>
                             </div>
-                            <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden;">
-                                <div id="perfCpuBar" style="width: 0%; height: 100%; background: var(--primary); transition: width 0.5s ease, background 0.3s ease;"></div>
+                            <div class="progress-track">
+                                <div id="perfCpuBar" class="progress-fill"></div>
                             </div>
                         </div>
-                        <!-- RAM -->
-                        <div class="account-card booster-card" style="display: block;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                                <h3 style="margin: 0;"><i class="fa-solid fa-memory" style="color: var(--primary); margin-left: 0.5rem;"></i> <span data-i18n="performance.ram">الذاكرة</span></h3>
-                                <span id="perfRamText" style="font-size: 1rem; font-weight: 600;">0 / 0 GB</span>
-                            </div>
-                            <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden; margin-bottom: 1rem;">
-                                <div id="perfRamBar" style="width: 0%; height: 100%; background: var(--primary); transition: width 0.5s ease, background 0.3s ease;"></div>
-                            </div>
-                            <!-- Virtual memoryBar logic kept for Game Booster, mapped to the same visual as perfRamBar -->
-                            <div id="memoryUsageText" style="display: none;"></div>
-                            <div id="memoryBar" style="display: none;"></div>
 
-                            <div style="border-top: 1px solid var(--border); margin: 1rem 0; padding-top: 1rem;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                        <!-- RAM & Game Booster -->
+                        <div class="account-card booster-card card-block">
+                            <div class="card-row-between mb-xs">
+                                <h3 class="card-title"><i class="fa-solid fa-memory card-icon text-primary"></i><span data-i18n="performance.ram">الذاكرة</span></h3>
+                                <span id="perfRamText" class="metric-value-md">0 / 0 GB</span>
+                            </div>
+                            <div class="progress-track mb-md">
+                                <div id="perfRamBar" class="progress-fill"></div>
+                            </div>
+                            <div id="memoryUsageText" class="is-hidden"></div>
+                            <div id="memoryBar" class="is-hidden"></div>
+
+                            <div class="card-divider-top">
+                                <div class="card-row-between mb-sm">
                                     <div>
-                                        <h4 style="display: flex; align-items: center; gap: 0.5rem; margin: 0;">
-                                            <i class="fa-solid fa-rocket" style="color: var(--primary);"></i>
+                                        <h4 class="card-subtitle">
+                                            <i class="fa-solid fa-rocket text-primary"></i>
                                             <span data-i18n="settings.booster">وضع تعزيز الأداء</span>
                                         </h4>
-                                        <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;" data-i18n="settings.booster_desc">تنظيف الذاكرة وإغلاق البرامج الثقيلة</p>
+                                        <p class="card-subtext" data-i18n="settings.booster_desc">تنظيف الذاكرة وإغلاق البرامج الثقيلة</p>
                                     </div>
-                                    <button class="btn" id="toggleGameBooster" style="padding: 0.35rem 0.7rem; font-size: 0.75rem;">
+                                    <button class="btn btn-sm" id="toggleGameBooster">
                                         <i class="fa-solid fa-power-off"></i> <span data-i18n="settings.disabled">معطل</span>
                                     </button>
                                 </div>
 
-                                <div id="boostStats" style="display: none; background: rgba(108,203,95,0.1); border: 1px solid rgba(108,203,95,0.3); border-radius: var(--radius-sm); padding: 0.6rem 0.85rem; margin-bottom: 0.75rem; text-align: center; font-size: 0.85rem;">
-                                    <i class="fa-solid fa-circle-check" style="color: var(--success); margin-left: 0.4rem;"></i>
-                                    <span id="boostStatsText" style="color: var(--success); font-weight: 600;"></span>
+                                <div id="boostStats" class="status-banner-success is-hidden">
+                                    <i class="fa-solid fa-circle-check card-icon-sm text-success"></i>
+                                    <span id="boostStatsText" class="text-success fw-600"></span>
                                 </div>
 
-                                <div id="boosterSection" style="display: none;">
-                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem;">
-                                        <p style="font-size: 0.8rem; color: var(--text-muted); margin: 0;"><i class="fa-solid fa-list-check" style="margin-left: 0.3rem;"></i> العمليات المستهدفة:</p>
-                                        <button class="btn" id="manualBoostBtn" style="padding: 0.35rem 0.7rem; font-size: 0.75rem;">
+                                <div id="boosterSection" class="is-hidden">
+                                    <div class="card-row-between mb-xs">
+                                        <p class="muted-sm m-0">
+                                            <i class="fa-solid fa-list-check card-icon-sm"></i>
+                                            <span data-i18n="settings.target_processes">العمليات المستهدفة:</span>
+                                        </p>
+                                        <button class="btn btn-sm" id="manualBoostBtn">
                                             <i class="fa-solid fa-bolt"></i> <span data-i18n="settings.manual_boost">تعزيز يدوي الآن</span>
                                         </button>
                                     </div>
-                                    <div id="boosterProcessList" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem;"></div>
+                                    <div id="boosterProcessList" class="booster-process-grid"></div>
                                 </div>
                             </div>
                         </div>
-                        <!-- GPU -->
-                        <div class="account-card" style="display: block;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+
+                        <!-- GPU & VRAM Optimizer -->
+                        <div class="account-card card-block">
+                            <div class="card-row-between mb-xs">
                                 <div>
-                                    <h3 style="margin: 0;"><i class="fa-solid fa-display" style="color: var(--primary); margin-left: 0.5rem;"></i> <span data-i18n="performance.gpu">كرت الشاشة</span></h3>
-                                    <p id="perfGpuName" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;"></p>
+                                    <h3 class="card-title"><i class="fa-solid fa-display card-icon text-primary"></i><span data-i18n="performance.gpu">كرت الشاشة</span></h3>
+                                    <p id="perfGpuName" class="card-subtext"></p>
                                 </div>
-                                <div style="text-align: left;">
-                                    <span id="perfGpuText" style="font-size: 1.25rem; font-weight: 600; display: block;">0%</span>
-                                    <span id="perfGpuTemp" style="font-size: 0.75rem; color: var(--text-muted);"></span>
+                                <div class="metric-end">
+                                    <span id="perfGpuText" class="metric-value-lg d-block">0%</span>
+                                    <span id="perfGpuTemp" class="card-subtext"></span>
                                 </div>
                             </div>
-                            <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden; margin-bottom: 1rem;">
-                                <div id="perfGpuBar" style="width: 0%; height: 100%; background: var(--primary); transition: width 0.5s ease, background 0.3s ease;"></div>
+                            <div class="progress-track mb-md">
+                                <div id="perfGpuBar" class="progress-fill"></div>
                             </div>
 
-                            <div style="border-top: 1px solid var(--border); margin: 1rem 0; padding-top: 1rem;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                            <div class="card-divider-top">
+                                <div class="card-row-between mb-sm">
                                     <div>
-                                        <h4 style="display: flex; align-items: center; gap: 0.5rem; margin: 0;">
-                                            <i class="fa-solid fa-microchip" style="color: var(--primary);"></i>
+                                        <h4 class="card-subtitle">
+                                            <i class="fa-solid fa-microchip text-primary"></i>
                                             <span data-i18n="vram.title">تخفيف VRAM</span>
                                         </h4>
-                                        <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;" data-i18n="vram.desc">تنظيف ذاكرة كرت الشاشة وذواكر التخزين المؤقت</p>
+                                        <p class="card-subtext" data-i18n="vram.desc">تنظيف ذاكرة كرت الشاشة وذواكر التخزين المؤقت</p>
                                     </div>
-                                    <div style="text-align: left; background: rgba(0,0,0,0.2); padding: 0.4rem 0.6rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
-                                        <span style="font-size: 0.7rem; color: var(--text-muted); display: block; margin-bottom: 0.15rem;">VRAM</span>
-                                        <span id="vramUsageText" style="font-size: 0.85rem; font-weight: 600; color: var(--text-main);">-</span>
+                                    <div class="vram-pill">
+                                        <span class="vram-pill-label">VRAM</span>
+                                        <span id="vramUsageText" class="vram-pill-value">-</span>
                                     </div>
-                                </div>
-                                
-                                <div style="width: 100%; height: 6px; background: rgba(255,255,255,0.05); border-radius: 3px; overflow: hidden; margin-bottom: 1rem; margin-top: 0.5rem;">
-                                    <div id="vramBar" style="width: 0%; height: 100%; background: var(--primary); transition: width 0.5s ease, background 0.3s ease;"></div>
                                 </div>
 
-                                <div id="vramFreedStats" style="display: none; background: rgba(108,203,95,0.1); border: 1px solid rgba(108,203,95,0.3); border-radius: var(--radius-sm); padding: 0.6rem 0.85rem; margin-bottom: 0.75rem; text-align: center; font-size: 0.85rem;">
-                                    <i class="fa-solid fa-circle-check" style="color: var(--success); margin-left: 0.4rem;"></i>
-                                    <span id="vramFreedText" style="color: var(--success); font-weight: 600;"></span>
+                                <div class="progress-track progress-track-sm mb-md">
+                                    <div id="vramBar" class="progress-fill"></div>
                                 </div>
 
-                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.5rem;">
-                                    <button class="btn" id="clearShaderCacheBtn" style="padding: 0.45rem; font-size: 0.8rem;">
+                                <div id="vramFreedStats" class="status-banner-success is-hidden">
+                                    <i class="fa-solid fa-circle-check card-icon-sm text-success"></i>
+                                    <span id="vramFreedText" class="text-success fw-600"></span>
+                                </div>
+
+                                <div class="perf-action-grid">
+                                    <button class="btn btn-compact" id="clearShaderCacheBtn">
                                         <i class="fa-solid fa-broom"></i> <span data-i18n="vram.clear_cache">تنظيف الكاش</span>
                                     </button>
-                                    <button class="btn" id="clearLauncherCacheBtn" style="padding: 0.45rem; font-size: 0.8rem;">
+                                    <button class="btn btn-compact" id="clearLauncherCacheBtn">
                                         <i class="fa-solid fa-soap"></i> <span data-i18n="vram.clear_launcher_cache">تنظيف كاش اللانشرات</span>
                                     </button>
-                                    <button class="btn" id="restartGpuDriverBtn" style="padding: 0.45rem; font-size: 0.8rem;">
+                                    <button class="btn btn-compact" id="restartGpuDriverBtn">
                                         <i class="fa-solid fa-bolt"></i> <span data-i18n="vram.restart_driver">إعادة تشغيل GPU</span>
                                     </button>
                                 </div>
                             </div>
                         </div>
+
                         <!-- Windows Power Plan -->
-                        <div class="account-card" style="display: block;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+                        <div class="account-card card-block">
+                            <div class="card-row-between flex-wrap mb-sm">
                                 <div>
-                                    <h3 style="margin: 0;"><i class="fa-solid fa-bolt-lightning" style="color: var(--warning); margin-left: 0.5rem;"></i> <span data-i18n="power.title">خطة طاقة ويندوز</span></h3>
-                                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;" data-i18n="power.desc">التبديل السريع بين خطط الأداء وتوفير الطاقة</p>
+                                    <h3 class="card-title"><i class="fa-solid fa-bolt-lightning card-icon text-warning"></i><span data-i18n="power.title">خطة طاقة ويندوز</span></h3>
+                                    <p class="card-subtext" data-i18n="power.desc">التبديل السريع بين خطط الأداء وتوفير الطاقة</p>
                                 </div>
-                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <div class="inline-actions">
                                     <span id="powerPlanActiveBadge" class="power-plan-badge">-</span>
-                                    <button class="btn" id="refreshPowerPlanBtn" style="padding: 0.35rem 0.6rem; font-size: 0.78rem;">
+                                    <button class="btn btn-sm" id="refreshPowerPlanBtn">
                                         <i class="fa-solid fa-rotate"></i>
                                     </button>
                                 </div>
@@ -467,111 +450,110 @@
                         </div>
 
                         <!-- Disks & Installed Games Storage -->
-                        <div class="account-card" style="display: block;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+                        <div class="account-card card-block">
+                            <div class="card-row-between flex-wrap mb-sm">
                                 <div>
-                                    <h3 style="margin: 0;"><i class="fa-solid fa-hard-drive" style="color: var(--accent); margin-left: 0.5rem;"></i> <span data-i18n="storage.title">الأقراص وتخزين الألعاب</span></h3>
-                                    <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.2rem;" data-i18n="storage.desc">المساحة المتبقية لكل قرص وأكبر الألعاب المثبتة</p>
+                                    <h3 class="card-title"><i class="fa-solid fa-hard-drive card-icon text-accent"></i><span data-i18n="storage.title">الأقراص وتخزين الألعاب</span></h3>
+                                    <p class="card-subtext" data-i18n="storage.desc">المساحة المتبقية لكل قرص وأكبر الألعاب المثبتة</p>
                                 </div>
-                                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <div class="inline-actions">
                                     <span id="storageGamesSummary" class="power-plan-badge"></span>
-                                    <button class="btn" id="refreshStorageBtn" style="padding: 0.35rem 0.6rem; font-size: 0.78rem;">
+                                    <button class="btn btn-sm" id="refreshStorageBtn">
                                         <i class="fa-solid fa-rotate"></i>
                                     </button>
                                 </div>
                             </div>
                             <div class="storage-subsection-title" data-i18n="storage.disks">الأقراص المحلية</div>
                             <div id="storageDisksList" class="storage-disks-grid">
-                                <div style="color: var(--text-muted); font-size: 0.82rem;" data-i18n="common.loading">جاري التحميل...</div>
+                                <div class="muted-sm" data-i18n="common.loading">جاري التحميل...</div>
                             </div>
-                            <div class="storage-subsection-title" style="margin-top: 1rem;" data-i18n="storage.top_games">أكبر الألعاب المثبتة</div>
+                            <div class="storage-subsection-title mt-md" data-i18n="storage.top_games">أكبر الألعاب المثبتة</div>
                             <div id="storageTopGamesList" class="storage-games-list">
-                                <div style="color: var(--text-muted); font-size: 0.82rem;" data-i18n="common.loading">جاري التحميل...</div>
+                                <div class="muted-sm" data-i18n="common.loading">جاري التحميل...</div>
                             </div>
                         </div>
 
                         <!-- System info -->
-                        <div class="account-card" style="display: block;">
-                            <h3 style="margin-bottom: 0.5rem;"><i class="fa-solid fa-circle-info" style="color: var(--primary); margin-left: 0.5rem;"></i> <span data-i18n="performance.system_info">معلومات النظام</span></h3>
-                            <div style="font-size: 0.85rem; color: var(--text-muted);">
-                                <div><span data-i18n="performance.uptime">وقت التشغيل</span>: <strong id="perfUptime" style="color: var(--text-main);">-</strong></div>
+                        <div class="account-card card-block">
+                            <h3 class="card-title mb-xs"><i class="fa-solid fa-circle-info card-icon text-primary"></i><span data-i18n="performance.system_info">معلومات النظام</span></h3>
+                            <div class="muted-sm">
+                                <div><span data-i18n="performance.uptime">وقت التشغيل</span>: <strong id="perfUptime" class="text-main">-</strong></div>
                             </div>
                         </div>
-                        
+
                         <!-- Steam Server Status -->
-                        <div class="account-card" style="display: block;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-                                <h3 style="margin: 0;"><i class="fa-brands fa-steam" style="color: var(--primary); margin-left: 0.5rem;"></i> <span data-i18n="servers.title">حالة خوادم Steam</span></h3>
-                                <button class="btn" id="refreshServerStatusBtn" style="padding: 0.35rem 0.7rem; font-size: 0.78rem;">
+                        <div class="account-card card-block">
+                            <div class="card-row-between mb-sm">
+                                <h3 class="card-title"><i class="fa-brands fa-steam card-icon text-primary"></i><span data-i18n="servers.title">حالة خوادم Steam</span></h3>
+                                <button class="btn btn-sm" id="refreshServerStatusBtn">
                                     <i class="fa-solid fa-rotate"></i> <span data-i18n="servers.refresh">تحديث</span>
                                 </button>
                             </div>
                             <div id="serverStatusContent">
-                                <div style="text-align: center; padding: 1rem; color: var(--text-muted);" data-i18n="servers.checking">جاري الفحص...</div>
+                                <div class="servers-checking" data-i18n="servers.checking">جاري الفحص...</div>
                             </div>
                         </div>
-
                     </div>
                 </div>
 
                 <!-- Backup View -->
-                <div id="view-backup" class="view-section" style="display: none;">
-                    <div class="info-box" style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1rem; margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem;">
+                <div id="view-backup" class="view-section is-hidden">
+                    <div class="info-box backup-info-bar">
                         <div>
-                            <i class="fa-solid fa-shield-halved" style="color: var(--success); margin-left: 0.5rem;"></i>
+                            <i class="fa-solid fa-shield-halved card-icon text-success"></i>
                             <span data-i18n="backup.info">النسخ الاحتياطي التلقائي مفعّل — يحفظ جميع حساباتك، جلسات Steam، ملاحظاتك، أوقات اللعب، والأغلفة المخصصة تلقائياً.</span>
                         </div>
-                        <span id="autoBackupLastTime" style="font-size: 0.8rem; color: var(--text-muted);"></span>
+                        <span id="autoBackupLastTime" class="muted-sm"></span>
                     </div>
-                    
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem;">
-                        <div class="account-card" style="text-align: center; display: block;">
-                            <i class="fa-solid fa-cloud-arrow-up" style="font-size: 2.5rem; color: var(--accent); margin-bottom: 0.75rem;"></i>
+
+                    <div class="backup-cards-grid">
+                        <div class="account-card backup-card">
+                            <i class="fa-solid fa-cloud-arrow-up backup-card-icon text-accent"></i>
                             <h3 data-i18n="backup.create_backup">إنشاء نسخة احتياطية</h3>
-                            <p class="steam-id" style="margin-bottom: 1rem;">Documents/NexusSteamBackup</p>
-                            <button class="btn btn-primary" id="btnBackup" style="width: 100%;">
+                            <p class="steam-id mb-md">Documents/NexusSteamBackup</p>
+                            <button class="btn btn-primary w-100" id="btnBackup">
                                 <i class="fa-solid fa-copy"></i> <span data-i18n="backup.steam_backup_btn">نسخ Steam</span>
                             </button>
                         </div>
-                        <div class="account-card" style="text-align: center; display: block;">
-                            <i class="fa-solid fa-rotate-left" style="font-size: 2.5rem; color: var(--warning); margin-bottom: 0.75rem;"></i>
+                        <div class="account-card backup-card">
+                            <i class="fa-solid fa-rotate-left backup-card-icon text-warning"></i>
                             <h3 data-i18n="backup.restore_backup">استعادة من نسخة</h3>
-                            <p class="steam-id" style="margin-bottom: 1rem;">Documents/NexusSteamBackup</p>
-                            <button class="btn" id="btnRestore" style="width: 100%;">
+                            <p class="steam-id mb-md">Documents/NexusSteamBackup</p>
+                            <button class="btn w-100" id="btnRestore">
                                 <i class="fa-solid fa-rotate-left"></i> <span data-i18n="backup.steam_restore_btn">استعادة Steam</span>
                             </button>
                         </div>
-                        <div class="account-card" style="text-align: center; display: block;">
-                            <i class="fa-solid fa-folder-open" style="font-size: 2.5rem; color: var(--primary); margin-bottom: 0.75rem;"></i>
+                        <div class="account-card backup-card">
+                            <i class="fa-solid fa-folder-open backup-card-icon text-primary"></i>
                             <h3 data-i18n="backup.open_folder">فتح مجلد النسخ الاحتياطي</h3>
-                            <p class="steam-id" style="margin-bottom: 1rem;" data-i18n="backup.open_folder_desc">استعراض ملفات النسخ الاحتياطي المحفوظة</p>
-                            <button class="btn" id="btnOpenBackupFolder" style="width: 100%;">
+                            <p class="steam-id mb-md" data-i18n="backup.open_folder_desc">استعراض ملفات النسخ الاحتياطي المحفوظة</p>
+                            <button class="btn w-100" id="btnOpenBackupFolder">
                                 <i class="fa-solid fa-folder-open"></i> <span data-i18n="backup.open_folder_btn">فتح المجلد</span>
                             </button>
                         </div>
-                        <div class="account-card" style="text-align: center; display: block;">
-                            <i class="fa-solid fa-file-export" style="font-size: 2.5rem; color: var(--success); margin-bottom: 0.75rem;"></i>
+                        <div class="account-card backup-card">
+                            <i class="fa-solid fa-file-export backup-card-icon text-success"></i>
                             <h3 data-i18n="backup.export">تصدير إلى ملف</h3>
-                            <p class="steam-id" style="margin-bottom: 1rem;" data-i18n="backup.export_desc">حفظ جميع إعداداتك وبياناتك في ملف واحد للنقل أو الفورمات</p>
-                            <button class="btn" id="btnExportBackup" style="width: 100%;">
+                            <p class="steam-id mb-md" data-i18n="backup.export_desc">حفظ جميع إعداداتك وبياناتك في ملف واحد للنقل أو الفورمات</p>
+                            <button class="btn w-100" id="btnExportBackup">
                                 <i class="fa-solid fa-download"></i> <span data-i18n="backup.export">تصدير إلى ملف</span>
                             </button>
                         </div>
-                        <div class="account-card" style="text-align: center; display: block;">
-                            <i class="fa-solid fa-file-import" style="font-size: 2.5rem; color: var(--primary); margin-bottom: 0.75rem;"></i>
+                        <div class="account-card backup-card">
+                            <i class="fa-solid fa-file-import backup-card-icon text-primary"></i>
                             <h3 data-i18n="backup.import">استيراد من ملف</h3>
-                            <p class="steam-id" style="margin-bottom: 1rem;" data-i18n="backup.import_desc">استعادة بياناتك وإعداداتك من ملف نسخة احتياطية سابق</p>
-                            <button class="btn" id="btnImportBackup" style="width: 100%;">
+                            <p class="steam-id mb-md" data-i18n="backup.import_desc">استعادة بياناتك وإعداداتك من ملف نسخة احتياطية سابق</p>
+                            <button class="btn w-100" id="btnImportBackup">
                                 <i class="fa-solid fa-upload"></i> <span data-i18n="backup.import">استيراد من ملف</span>
                             </button>
                         </div>
                     </div>
-                    <div id="backupStatus" style="margin-top: 1rem; text-align: center; color: var(--text-muted); font-size: 0.9rem;"></div>
+                    <div id="backupStatus" class="backup-status-msg"></div>
                 </div>
 
                 <!-- Settings View -->
-                <div id="view-settings" class="view-section" style="display: none;">
-                    <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                <div id="view-settings" class="view-section is-hidden">
+                    <div class="settings-stack">
                         <!-- Language -->
                         <div class="setting-row">
                             <div class="setting-info">
@@ -583,23 +565,22 @@
                                 <button class="view-toggle-btn" data-lang="en"><span data-i18n="settings.english">English</span></button>
                             </div>
                         </div>
-                        
+
                         <!-- Theme color -->
-                        <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 0.75rem;">
+                        <div class="setting-row setting-row-col">
                             <div class="setting-info">
                                 <h4 data-i18n="settings.theme_color">لون الواجهة</h4>
                                 <p data-i18n="settings.theme_desc">اختر لون الإضاءة المفضل</p>
                             </div>
-                            <div class="theme-colors" style="display: flex; gap: 0.5rem;">
-                                <button class="color-btn" data-color="#0a84ff" style="width: 28px; height: 28px; border-radius: 50%; background: #0a84ff; border: 2px solid white; cursor: pointer;"></button>
-                                <button class="color-btn" data-color="#30d158" style="width: 28px; height: 28px; border-radius: 50%; background: #30d158; border: 2px solid transparent; cursor: pointer;"></button>
-                                <button class="color-btn" data-color="#ff375f" style="width: 28px; height: 28px; border-radius: 50%; background: #ff375f; border: 2px solid transparent; cursor: pointer;"></button>
-                                <button class="color-btn" data-color="#bf5af2" style="width: 28px; height: 28px; border-radius: 50%; background: #bf5af2; border: 2px solid transparent; cursor: pointer;"></button>
-                                <button class="color-btn" data-color="#ff9f0a" style="width: 28px; height: 28px; border-radius: 50%; background: #ff9f0a; border: 2px solid transparent; cursor: pointer;"></button>
+                            <div class="theme-colors">
+                                <button class="color-btn color-swatch-blue is-selected" data-color="#0a84ff"></button>
+                                <button class="color-btn color-swatch-green" data-color="#30d158"></button>
+                                <button class="color-btn color-swatch-pink" data-color="#ff375f"></button>
+                                <button class="color-btn color-swatch-purple" data-color="#bf5af2"></button>
+                                <button class="color-btn color-swatch-orange" data-color="#ff9f0a"></button>
                             </div>
                         </div>
 
-                        <!-- Booster -->
                         <!-- Auto-start -->
                         <div class="setting-row">
                             <div class="setting-info">
@@ -614,7 +595,7 @@
                         <!-- Encryption -->
                         <div class="setting-row">
                             <div class="setting-info">
-                                <h4><i class="fa-solid fa-lock" style="margin-left: 0.4rem; color: var(--primary);"></i> <span data-i18n="settings.encryption">تشفير البيانات</span></h4>
+                                <h4><i class="fa-solid fa-lock card-icon-sm text-primary"></i><span data-i18n="settings.encryption">تشفير البيانات</span></h4>
                                 <p data-i18n="settings.encryption_desc">تشفير ملفات الحسابات والملاحظات تلقائياً</p>
                             </div>
                             <button class="btn" id="toggleEncryption">
@@ -625,11 +606,11 @@
                         <!-- Windows Tray Notifications -->
                         <div class="setting-row">
                             <div class="setting-info">
-                                <h4><i class="fa-solid fa-bell" style="margin-left: 0.4rem; color: var(--warning);"></i> <span data-i18n="settings.tray_notifications">إشعارات ويندوز من شريط المهام</span></h4>
+                                <h4><i class="fa-solid fa-bell card-icon-sm text-warning"></i><span data-i18n="settings.tray_notifications">إشعارات ويندوز من شريط المهام</span></h4>
                                 <p data-i18n="settings.tray_notifications_desc">عرض إشعار ويندوز عند تبديل الحساب من شريط المهام</p>
                             </div>
-                            <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                <button class="btn" id="testTrayNotificationBtn" style="padding: 0.35rem 0.75rem; font-size: 0.78rem;">
+                            <div class="inline-actions">
+                                <button class="btn btn-sm" id="testTrayNotificationBtn">
                                     <i class="fa-solid fa-paper-plane"></i> <span data-i18n="settings.test_notification">تجربة</span>
                                 </button>
                                 <button class="btn active-acc-btn" id="toggleTrayNotifications">
@@ -639,17 +620,17 @@
                         </div>
 
                         <!-- Update checker -->
-                        <div class="account-card" style="display: block;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div class="account-card card-block">
+                            <div class="card-row-between flex-wrap">
                                 <div>
-                                    <h3><i class="fa-solid fa-arrows-rotate" style="margin-left: 0.4rem; color: var(--primary);"></i> <span data-i18n="settings.check_updates">البحث عن تحديثات</span></h3>
+                                    <h3 class="card-title"><i class="fa-solid fa-arrows-rotate card-icon-sm text-primary"></i><span data-i18n="settings.check_updates">البحث عن تحديثات</span></h3>
                                     <p class="steam-id" data-i18n="settings.check_updates_desc">تحقق من توفر إصدار جديد من البرنامج</p>
                                 </div>
                                 <button class="btn btn-primary" id="checkUpdateBtn">
                                     <i class="fa-solid fa-arrows-rotate"></i> <span data-i18n="settings.check_updates">البحث عن تحديثات</span>
                                 </button>
                             </div>
-                            <div id="updateStatus" style="margin-top: 0.75rem;"></div>
+                            <div id="updateStatus" class="mt-sm"></div>
                         </div>
 
                         <!-- About -->
@@ -658,7 +639,7 @@
                                 <h4 data-i18n="settings.about">حول البرنامج</h4>
                                 <p data-i18n="settings.about_desc">أداة متقدمة لإدارة حسابات الألعاب ومكتبة المنصات</p>
                             </div>
-                            <span style="color: var(--text-muted); font-size: 0.85rem;" id="appVersionDisplay2">v1.0.0</span>
+                            <span class="muted-sm" id="appVersionDisplay2">v2.2.1</span>
                         </div>
                     </div>
                 </div>
@@ -668,13 +649,13 @@
 
     <!-- Multi-Platform Add Account Modal -->
     <div class="modal-overlay" id="addAccountModal">
-        <div class="modal add-account-modal" id="addAccountModalPanel" style="max-width: 500px;">
+        <div class="modal add-account-modal" id="addAccountModalPanel">
             <h2 data-i18n="header.add_account">إضافة حساب جديد</h2>
 
             <p class="add-modal-step-hint" id="addModalStepHint" data-i18n="modal.pick_platform_first">① اضغط منصة Epic (أو غيرها) ② اكتب الاسم ③ احفظ الجلسة</p>
-            
+
             <div class="form-group">
-                <label style="margin-bottom: 0.5rem; display: block; color: var(--text-muted);" data-i18n="modal.pick_platform">اختر المنصة</label>
+                <label class="modal-field-label" data-i18n="modal.pick_platform">اختر المنصة</label>
                 <div class="platform-select-row">
                     <button type="button" class="btn platform-select-btn active" data-plat="steam"><i class="fa-brands fa-steam"></i> Steam</button>
                     <button type="button" class="btn platform-select-btn" data-plat="epic"><i class="fa-solid fa-e"></i> Epic</button>
@@ -685,7 +666,7 @@
                     <button type="button" class="btn platform-select-btn" data-plat="rockstar">R★ Rockstar</button>
                     <button type="button" class="btn platform-select-btn" data-plat="gog">GOG</button>
                     <button type="button" class="btn platform-select-btn" data-plat="discord"><i class="fa-brands fa-discord"></i> Discord</button>
-                    <button type="button" class="btn platform-select-btn" data-plat="discord_canary"><i class="fa-brands fa-discord" style="color: #eab308;"></i> Canary</button>
+                    <button type="button" class="btn platform-select-btn" data-plat="discord_canary"><i class="fa-brands fa-discord text-canary"></i> Canary</button>
                 </div>
             </div>
 
@@ -693,14 +674,14 @@
                 <p class="add-modal-info-text" data-i18n="modal.steam_auto_hint">حسابات Steam تضاف تلقائياً عند تسجيل الدخول في تطبيق Steam مع تفعيل «تذكرني».</p>
             </div>
 
-            <div id="otherAddInstructions" class="add-modal-panel add-modal-panel--platform" style="display: none;">
+            <div id="otherAddInstructions" class="add-modal-panel add-modal-panel--platform is-hidden">
                 <p class="add-modal-warn-text" data-i18n="modal.platform_save_steps">سجّل الدخول في اللانشر أولاً، ثم اكتب اسماً للحساب هنا واضغط حفظ الجلسة (قد يستغرق دقيقة).</p>
-                <p class="add-modal-info-text" id="epicNewLoginInstructions" style="display: none;" data-i18n="modal.epic_new_login_hint">لإضافة حساب جديد بدون تسجيل خروج: احفظ حسابك الحالي أولاً، ثم اضغط «تسجيل دخول بحساب آخر» ليفتح Epic على شاشة تسجيل الدخول.</p>
+                <p class="add-modal-info-text is-hidden" id="epicNewLoginInstructions" data-i18n="modal.epic_new_login_hint">لإضافة حساب جديد بدون تسجيل خروج: احفظ حسابك الحالي أولاً، ثم اضغط «تسجيل دخول بحساب آخر» ليفتح Epic على شاشة تسجيل الدخول.</p>
             </div>
 
-            <div class="form-group add-account-name-group" id="addAccountNameGroup" style="display: none;">
+            <div class="form-group add-account-name-group is-hidden" id="addAccountNameGroup">
                 <label for="otherAccountNameInput" data-i18n="modal.account_name_label">اسم الحساب</label>
-                <p style="margin: 0 0 0.4rem; color: var(--text-muted); font-size: 0.8rem;" data-i18n="modal.account_name_optional">
+                <p class="modal-optional-hint" data-i18n="modal.account_name_optional">
                     (اختياري) إذا تركته فاضي، التطبيق يسميه تلقائياً.
                 </p>
                 <input type="text" id="otherAccountNameInput" autocomplete="off" spellcheck="false"
@@ -708,17 +689,17 @@
                     placeholder="مثال: حسابي الأول">
             </div>
 
-            <p class="add-modal-busy-text" id="addModalBusyText" style="display: none;"></p>
+            <p class="add-modal-busy-text is-hidden" id="addModalBusyText"></p>
 
             <div class="modal-actions add-modal-actions">
                 <button type="button" class="btn" id="cancelAddModalBtn" data-i18n="modal.close">إلغاء</button>
-                <button type="button" class="btn" id="openLauncherFromAddModalBtn" style="display: none;">
+                <button type="button" class="btn is-hidden" id="openLauncherFromAddModalBtn">
                     <i class="fa-solid fa-arrow-up-right-from-square"></i> <span data-i18n="modal.open_launcher">فتح اللانشر</span>
                 </button>
-                <button type="button" class="btn" id="epicNewLoginBtn" style="display: none;">
+                <button type="button" class="btn is-hidden" id="epicNewLoginBtn">
                     <i class="fa-solid fa-user-plus"></i> <span data-i18n="modal.epic_new_login">تسجيل دخول بحساب آخر</span>
                 </button>
-                <button type="button" class="btn btn-primary" id="saveSessionBtn" style="display: none;"><i class="fa-solid fa-floppy-disk"></i> <span data-i18n="modal.save_session">حفظ الجلسة</span></button>
+                <button type="button" class="btn btn-primary is-hidden" id="saveSessionBtn"><i class="fa-solid fa-floppy-disk"></i> <span data-i18n="modal.save_session">حفظ الجلسة</span></button>
                 <button type="button" class="btn btn-primary close-modal" id="okAddModalBtn" data-i18n="modal.ok">حسناً</button>
             </div>
         </div>
@@ -727,6 +708,6 @@
     <!-- Toast Notifications Container -->
     <div id="toastContainer"></div>
 
-    <script src="app.js"></script>
+    <script type="module" src="app.js"></script>
 </body>
 </html>

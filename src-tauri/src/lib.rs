@@ -9,13 +9,16 @@ mod steam;
 mod storage;
 mod vdf;
 
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
 
 static IS_QUITTING: AtomicBool = AtomicBool::new(false);
 
@@ -25,9 +28,27 @@ enum TraySwitchTarget {
     Platform(String, String),
 }
 
+fn tray_lang_path() -> PathBuf {
+    storage::nexus_data_dir().join("tray-lang.txt")
+}
+
+pub(crate) fn normalize_tray_lang(raw: &str) -> &'static str {
+    if raw.trim().eq_ignore_ascii_case("en") {
+        "en"
+    } else {
+        "ar"
+    }
+}
+
+fn load_saved_tray_lang() -> String {
+    fs::read_to_string(tray_lang_path())
+        .map(|s| normalize_tray_lang(&s).to_string())
+        .unwrap_or_else(|_| "ar".to_string())
+}
+
 fn tray_lang_state() -> &'static Mutex<String> {
     static LANG: OnceLock<Mutex<String>> = OnceLock::new();
-    LANG.get_or_init(|| Mutex::new("ar".to_string()))
+    LANG.get_or_init(|| Mutex::new(load_saved_tray_lang()))
 }
 
 fn tray_actions_state() -> &'static Mutex<HashMap<String, TraySwitchTarget>> {
@@ -36,8 +57,110 @@ fn tray_actions_state() -> &'static Mutex<HashMap<String, TraySwitchTarget>> {
 }
 
 pub fn request_clean_exit(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        capture_window_state(&win);
+    }
+    flush_window_state_to_disk();
     IS_QUITTING.store(true, Ordering::SeqCst);
     app.exit(0);
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct WindowState {
+    width: u32,
+    height: u32,
+    x: Option<i32>,
+    y: Option<i32>,
+    maximized: bool,
+}
+
+fn window_state_path() -> PathBuf {
+    storage::nexus_data_dir().join("window-state.json")
+}
+
+fn window_state_cache() -> &'static Mutex<Option<WindowState>> {
+    static CACHE: OnceLock<Mutex<Option<WindowState>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+pub(crate) fn clamp_window_dims(width: u32, height: u32) -> (u32, u32) {
+    (width.clamp(800, 3840), height.clamp(600, 2160))
+}
+
+fn capture_window_state(win: &WebviewWindow) {
+    if win.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let maximized = win.is_maximized().unwrap_or(false);
+    let mut guard = window_state_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if maximized {
+        if let Some(prev) = guard.as_mut() {
+            prev.maximized = true;
+            return;
+        }
+    }
+    if let Ok(size) = win.inner_size() {
+        let (w, h) = clamp_window_dims(size.width, size.height);
+        let pos = win.outer_position().ok();
+        *guard = Some(WindowState {
+            width: w,
+            height: h,
+            x: pos.map(|p| p.x),
+            y: pos.map(|p| p.y),
+            maximized,
+        });
+    }
+}
+
+fn flush_window_state_to_disk() {
+    let state = window_state_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    if let Some(s) = state {
+        let p = window_state_path();
+        if let Ok(text) = serde_json::to_string_pretty(&s) {
+            let _ = storage::write_atomic(&p, text);
+        }
+    }
+}
+
+fn restore_window_state(win: &WebviewWindow) {
+    let Ok(raw) = fs::read_to_string(window_state_path()) else {
+        return;
+    };
+    let Ok(saved) = serde_json::from_str::<WindowState>(&raw) else {
+        return;
+    };
+    let (w, h) = clamp_window_dims(saved.width, saved.height);
+    let _ = win.set_size(PhysicalSize::new(w, h));
+
+    if let (Some(x), Some(y)) = (saved.x, saved.y) {
+        let on_any_monitor = win
+            .available_monitors()
+            .map(|monitors| {
+                monitors.iter().any(|m| {
+                    let mp = m.position();
+                    let ms = m.size();
+                    let right = mp.x + ms.width as i32;
+                    let bottom = mp.y + ms.height as i32;
+                    x >= mp.x - 40 && x < right - 120 && y >= mp.y - 20 && y < bottom - 80
+                })
+            })
+            .unwrap_or(false);
+        if on_any_monitor {
+            let _ = win.set_position(PhysicalPosition::new(x, y));
+        }
+    }
+
+    if saved.maximized {
+        let _ = win.maximize();
+    }
+    *window_state_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(saved);
 }
 
 fn platform_display_name(platform: &str) -> &'static str {
@@ -139,7 +262,7 @@ fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry
                 continue;
             }
             let mut sorted = list.clone();
-            sorted.sort_by(|a, b| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()));
+            sorted.sort_by_key(|a| a.to_ascii_lowercase());
 
             let active_acc = platform_active.get(plat).cloned();
             let mut plat_sub = SubmenuBuilder::new(app, platform_display_name(plat));
@@ -198,12 +321,29 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+fn toggle_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let visible = win.is_visible().unwrap_or(false);
+        let minimized = win.is_minimized().unwrap_or(false);
+        if visible && !minimized {
+            capture_window_state(&win);
+            let _ = win.hide();
+        } else {
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
+    }
+}
+
 #[tauri::command]
 fn set_tray_lang(app: AppHandle, lang: String) {
     if lang != "ar" && lang != "en" {
         return;
     }
-    if let Ok(mut guard) = tray_lang_state().lock() {
+    let _ = storage::write_atomic(&tray_lang_path(), &lang);
+    {
+        let mut guard = tray_lang_state().lock().unwrap_or_else(|e| e.into_inner());
         *guard = lang;
     }
     rebuild_tray_menu(&app);
@@ -222,8 +362,15 @@ pub fn run() {
         }))
         .setup(|app| {
             notifications::register_app_aumid();
+            if let Some(win) = app.get_webview_window("main") {
+                restore_window_state(&win);
+            }
             let handle = app.handle().clone();
-            let menu = build_tray_menu(&handle, "ar")?;
+            let initial_lang = tray_lang_state()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            let menu = build_tray_menu(&handle, &initial_lang)?;
             let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                 .tooltip("Nexus Switcher")
                 .menu(&menu)
@@ -317,7 +464,7 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        show_main_window(tray.app_handle());
+                        toggle_main_window(tray.app_handle());
                     }
                 });
 
@@ -327,13 +474,23 @@ pub fn run() {
             tray_builder.build(app)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
+                if let Some(win) = window.app_handle().get_webview_window("main") {
+                    capture_window_state(&win);
+                }
+            }
+            WindowEvent::CloseRequested { api, .. } => {
+                if let Some(win) = window.app_handle().get_webview_window("main") {
+                    capture_window_state(&win);
+                }
+                flush_window_state_to_disk();
                 if !IS_QUITTING.load(Ordering::SeqCst) {
                     api.prevent_close();
                     let _ = window.hide();
                 }
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             set_tray_lang,
@@ -407,4 +564,25 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Nexus Switcher (Tauri)");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clamps_saved_window_dimensions_safely() {
+        assert_eq!(clamp_window_dims(200, 100), (800, 600));
+        assert_eq!(clamp_window_dims(1400, 900), (1400, 900));
+        assert_eq!(clamp_window_dims(9999, 9999), (3840, 2160));
+    }
+
+    #[test]
+    fn normalizes_saved_tray_language() {
+        assert_eq!(normalize_tray_lang("en"), "en");
+        assert_eq!(normalize_tray_lang(" EN \n"), "en");
+        assert_eq!(normalize_tray_lang("ar"), "ar");
+        assert_eq!(normalize_tray_lang("fr"), "ar");
+        assert_eq!(normalize_tray_lang(""), "ar");
+    }
 }

@@ -16,7 +16,7 @@ pub fn encryption_available() -> bool {
 }
 
 pub fn dpapi_encrypt(plaintext: &[u8]) -> Result<Vec<u8>, String> {
-    let mut in_blob = CRYPT_INTEGER_BLOB {
+    let in_blob = CRYPT_INTEGER_BLOB {
         cbData: plaintext.len() as u32,
         pbData: plaintext.as_ptr() as *mut u8,
     };
@@ -26,7 +26,7 @@ pub fn dpapi_encrypt(plaintext: &[u8]) -> Result<Vec<u8>, String> {
     };
     let ok = unsafe {
         CryptProtectData(
-            &mut in_blob,
+            &in_blob,
             ptr::null(),
             ptr::null(),
             ptr::null_mut(),
@@ -46,7 +46,7 @@ pub fn dpapi_encrypt(plaintext: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 pub fn dpapi_decrypt(ciphertext: &[u8]) -> Result<Vec<u8>, String> {
-    let mut in_blob = CRYPT_INTEGER_BLOB {
+    let in_blob = CRYPT_INTEGER_BLOB {
         cbData: ciphertext.len() as u32,
         pbData: ciphertext.as_ptr() as *mut u8,
     };
@@ -56,7 +56,7 @@ pub fn dpapi_decrypt(ciphertext: &[u8]) -> Result<Vec<u8>, String> {
     };
     let ok = unsafe {
         CryptUnprotectData(
-            &mut in_blob,
+            &in_blob,
             ptr::null_mut(),
             ptr::null(),
             ptr::null_mut(),

@@ -38,14 +38,22 @@ if (Test-Path $stageLock) {
 }
 
 Write-Host "[3/3] Copying outputs to $distDir"
+# Remove older NSIS setup installers before copying the freshly built version
+Get-ChildItem -LiteralPath $distDir -Filter "*_x64-setup.exe" -ErrorAction SilentlyContinue | ForEach-Object {
+    Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+}
 $exeSrc = Join-Path $targetDir "release\nexus-switcher.exe"
 if (Test-Path $exeSrc) {
     Copy-Item -Force $exeSrc (Join-Path $distDir "Nexus Switcher.exe")
 }
 $nsisDir = Join-Path $targetDir "release\bundle\nsis"
 if (Test-Path $nsisDir) {
-    Get-ChildItem $nsisDir -Filter "*.exe" | ForEach-Object {
-        Copy-Item -Force $_.FullName (Join-Path $distDir $_.Name)
+    $latestNsis = Get-ChildItem -LiteralPath $nsisDir -Filter "*_x64-setup.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($latestNsis) {
+        Copy-Item -Force -LiteralPath $latestNsis.FullName -Destination (Join-Path $distDir $latestNsis.Name)
+        Get-ChildItem -LiteralPath $nsisDir -Filter "*_x64-setup.exe" | Where-Object { $_.FullName -ne $latestNsis.FullName } | ForEach-Object {
+            Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 

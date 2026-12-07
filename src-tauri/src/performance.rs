@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::Duration;
-use sysinfo::{Disks, ProcessesToUpdate, System};
+use sysinfo::{Disks, System};
 use windows::core::{w, Interface, GUID};
 use windows::Win32::Foundation::{
     LocalFree, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HLOCAL,
@@ -25,6 +25,10 @@ use windows::Win32::System::Power::{
     PowerEnumerate, PowerGetActiveScheme, PowerReadFriendlyName, PowerSetActiveScheme,
     ACCESS_SCHEME,
 };
+use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP};
 
 fn shared_sys() -> &'static Mutex<System> {
@@ -37,38 +41,72 @@ fn shared_sys() -> &'static Mutex<System> {
     })
 }
 
+/// Ultra-lightweight Win32 ToolHelp32 snapshot check (avoids refreshing every process's CPU/RAM/cmdline via sysinfo).
 pub fn is_process_running_sync(image_name: &str) -> bool {
-    let target = image_name.trim().trim_matches('"').to_ascii_lowercase();
+    let target = image_name.trim().trim_matches('"');
     if target.is_empty() {
         return false;
     }
-    let Ok(mut sys) = shared_sys().lock() else {
-        return false;
-    };
-    sys.refresh_processes(ProcessesToUpdate::All, true);
-    sys.processes().values().any(|p| {
-        p.name().to_string_lossy().to_ascii_lowercase() == target
-    })
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE || snap.is_null() {
+            return false;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut found = false;
+        if Process32FirstW(snap, &mut entry) != 0 {
+            loop {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+                if name.eq_ignore_ascii_case(target) {
+                    found = true;
+                    break;
+                }
+                if Process32NextW(snap, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+        found
+    }
 }
 
 pub fn running_processes_lower_and_mem() -> (HashSet<String>, u64) {
-    let Ok(mut sys) = shared_sys().lock() else {
-        return (HashSet::new(), 0);
-    };
-    sys.refresh_processes(ProcessesToUpdate::All, true);
+    let mut names = HashSet::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap != INVALID_HANDLE_VALUE && !snap.is_null() {
+            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+            if Process32FirstW(snap, &mut entry) != 0 {
+                loop {
+                    let len = entry
+                        .szExeFile
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(entry.szExeFile.len());
+                    names.insert(String::from_utf16_lossy(&entry.szExeFile[..len]).to_ascii_lowercase());
+                    if Process32NextW(snap, &mut entry) == 0 {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snap);
+        }
+    }
+    let mut sys = shared_sys().lock().unwrap_or_else(|e| e.into_inner());
     sys.refresh_memory();
-    let names = sys
-        .processes()
-        .values()
-        .map(|p| p.name().to_string_lossy().to_ascii_lowercase())
-        .collect();
     (names, sys.used_memory())
 }
 
 pub fn current_used_memory_bytes() -> u64 {
-    let Ok(mut sys) = shared_sys().lock() else {
-        return 0;
-    };
+    let mut sys = shared_sys().lock().unwrap_or_else(|e| e.into_inner());
     sys.refresh_memory();
     sys.used_memory()
 }
@@ -137,7 +175,7 @@ impl PdhGpuMonitor {
         }
 
         let elem_size = std::mem::size_of::<PDH_FMT_COUNTERVALUE_ITEM_W>();
-        let alloc_elems = (buf_size as usize + elem_size - 1) / elem_size;
+        let alloc_elems = (buf_size as usize).div_ceil(elem_size);
         let mut items: Vec<PDH_FMT_COUNTERVALUE_ITEM_W> = vec![Default::default(); alloc_elems.max(item_count as usize)];
         let second = unsafe {
             PdhGetFormattedCounterArrayW(
@@ -285,7 +323,7 @@ fn delete_folder_contents(dir: &Path) -> usize {
 
 #[tauri::command]
 pub fn get_system_stats() -> Value {
-    let mut sys = shared_sys().lock().unwrap();
+    let mut sys = shared_sys().lock().unwrap_or_else(|e| e.into_inner());
     sys.refresh_cpu_usage();
     sys.refresh_memory();
 
@@ -397,14 +435,8 @@ pub fn is_process_running(process_name: String) -> bool {
 
 #[tauri::command]
 pub fn list_running_games() -> Vec<String> {
-    let Ok(mut sys) = shared_sys().lock() else {
-        return Vec::new();
-    };
-    sys.refresh_processes(ProcessesToUpdate::All, true);
-    sys.processes()
-        .values()
-        .map(|p| p.name().to_string_lossy().to_ascii_lowercase())
-        .collect()
+    let (names, _) = running_processes_lower_and_mem();
+    names.into_iter().collect()
 }
 
 #[tauri::command]
@@ -424,11 +456,7 @@ pub async fn run_game_boost(process_names: Vec<String>) -> Value {
         return json!({ "freed": 0, "killed": 0 });
     }
 
-    let used_before = {
-        let mut sys = shared_sys().lock().unwrap();
-        sys.refresh_memory();
-        sys.used_memory()
-    };
+    let used_before = current_used_memory_bytes();
 
     let mut args = vec!["/F".to_string()];
     for name in &valid {
@@ -439,11 +467,7 @@ pub async fn run_game_boost(process_names: Vec<String>) -> Value {
 
     tokio::time::sleep(Duration::from_millis(1200)).await;
 
-    let used_after = {
-        let mut sys = shared_sys().lock().unwrap();
-        sys.refresh_memory();
-        sys.used_memory()
-    };
+    let used_after = current_used_memory_bytes();
 
     let freed_mb = used_before.saturating_sub(used_after) / (1024 * 1024);
     json!({
@@ -1091,7 +1115,7 @@ pub async fn get_storage_overview() -> Value {
             }
         }
 
-        games.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+        games.sort_by_key(|a| std::cmp::Reverse(a.size_bytes));
         let total_games_bytes: u64 = games.iter().map(|g| g.size_bytes).sum();
         let total_games_count = games.len();
         let max_game_bytes = games.first().map(|g| g.size_bytes).unwrap_or(1).max(1);
@@ -1155,5 +1179,15 @@ mod tests {
         let g = parse_guid_str(GUID_BALANCED).expect("valid guid");
         assert_eq!(guid_to_string(&g), GUID_BALANCED);
         assert!(parse_guid_str("not-a-guid").is_none());
+    }
+
+    #[test]
+    fn toolhelp_process_check_detects_self_and_rejects_missing() {
+        let self_exe = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .expect("current_exe name");
+        assert!(is_process_running_sync(&self_exe));
+        assert!(!is_process_running_sync("definitely_not_a_real_process_99999.exe"));
     }
 }

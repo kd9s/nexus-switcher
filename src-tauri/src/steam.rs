@@ -1,4 +1,4 @@
-use crate::storage::{hidden_cmd, read_app_json};
+use crate::storage::{hidden_cmd, read_app_json, write_atomic};
 use crate::vdf::{get_ci, get_str_ci, parse_vdf, read_text_file, remove_vdf_user_block};
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use winreg::enums::*;
 use winreg::RegKey;
 
@@ -81,7 +81,7 @@ pub fn list_steam_accounts_for_tray() -> Vec<(String, String)> {
     }
 
     let mut list: Vec<(String, String)> = by_account.into_values().collect();
-    list.sort_by(|a, b| a.1.to_ascii_lowercase().cmp(&b.1.to_ascii_lowercase()));
+    list.sort_by_key(|a| a.1.to_ascii_lowercase());
     list
 }
 
@@ -229,6 +229,56 @@ pub fn load_steam_vdf_users() -> Value {
     Value::Object(parse_loginusers_map(&content))
 }
 
+#[derive(Clone)]
+struct CachedAvatar {
+    modified: Option<SystemTime>,
+    len: u64,
+    data_url: String,
+}
+
+fn avatar_cache() -> &'static Mutex<HashMap<PathBuf, CachedAvatar>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, CachedAvatar>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn load_avatar_data_url(img_path: &Path) -> Option<String> {
+    let meta = fs::metadata(img_path).ok()?;
+    let len = meta.len();
+    if len == 0 {
+        return None;
+    }
+    let modified = meta.modified().ok();
+
+    if let Some(hit) = avatar_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(img_path)
+        .filter(|entry| entry.len == len && entry.modified == modified)
+        .map(|entry| entry.data_url.clone())
+    {
+        return Some(hit);
+    }
+
+    let bytes = fs::read(img_path).ok()?;
+    if bytes.is_empty() {
+        return None;
+    }
+    let data_url = format!("data:image/png;base64,{}", BASE64.encode(&bytes));
+    let mut cache = avatar_cache().lock().unwrap_or_else(|e| e.into_inner());
+    if cache.len() >= 256 {
+        cache.clear();
+    }
+    cache.insert(
+        img_path.to_path_buf(),
+        CachedAvatar {
+            modified,
+            len,
+            data_url: data_url.clone(),
+        },
+    );
+    Some(data_url)
+}
+
 #[tauri::command]
 pub fn get_steam_avatars(steam_ids: Vec<String>) -> HashMap<String, String> {
     let mut map = HashMap::new();
@@ -242,13 +292,8 @@ pub fn get_steam_avatars(steam_ids: Vec<String>) -> HashMap<String, String> {
             continue;
         }
         let img_path = cache_dir.join(format!("{}.png", clean));
-        if let Ok(bytes) = fs::read(&img_path) {
-            if !bytes.is_empty() {
-                map.insert(
-                    id,
-                    format!("data:image/png;base64,{}", BASE64.encode(&bytes)),
-                );
-            }
+        if let Some(data_url) = load_avatar_data_url(&img_path) {
+            map.insert(id, data_url);
         }
     }
     map
@@ -456,10 +501,11 @@ pub fn delete_steam_account_vdf(steam_id: String) -> Value {
 
     if let Some(next) = remove_vdf_user_block(&original, &steam_id) {
         let after = parse_loginusers_map(&next);
-        if after.len() + 1 == before.len() && !after.contains_key(&steam_id) {
-            if fs::write(&vdf_path, &next).is_ok() {
-                return json!({ "success": true });
-            }
+        if after.len() + 1 == before.len()
+            && !after.contains_key(&steam_id)
+            && write_atomic(&vdf_path, &next).is_ok()
+        {
+            return json!({ "success": true });
         }
     }
 
@@ -520,4 +566,35 @@ pub fn read_steam_acf_data(game_id: String) -> Value {
         });
     }
     Value::Null
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn caches_and_invalidates_steam_avatars_by_metadata() {
+        let dir = env::temp_dir().join(format!("nexus_avatar_cache_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let img = dir.join("76561198000000001.png");
+
+        fs::write(&img, b"PNG_V1").unwrap();
+        let first = load_avatar_data_url(&img).expect("first load");
+        assert_eq!(first, format!("data:image/png;base64,{}", BASE64.encode(b"PNG_V1")));
+
+        // Second call hits cache with identical result
+        let second = load_avatar_data_url(&img).expect("cached load");
+        assert_eq!(second, first);
+
+        // Changing file content/length invalidates cache
+        fs::write(&img, b"PNG_UPDATED_V2").unwrap();
+        let updated = load_avatar_data_url(&img).expect("invalidated load");
+        assert_eq!(
+            updated,
+            format!("data:image/png;base64,{}", BASE64.encode(b"PNG_UPDATED_V2"))
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -1,5 +1,5 @@
 use crate::steam::find_steam_path;
-use crate::storage::{backup_root_dir, copy_tree_safe, hidden_cmd};
+use crate::storage::{backup_root_dir, copy_tree_safe, hidden_cmd, write_atomic};
 use chrono::Utc;
 use serde_json::{json, Value};
 use std::fs;
@@ -31,7 +31,7 @@ pub async fn run_auto_backup(
             Ok(s) => s,
             Err(e) => return json!({ "success": false, "error": e.to_string() }),
         };
-        if let Err(e) = fs::write(backup_dir.join("nexus-auto-backup.json"), json_str) {
+        if let Err(e) = write_atomic(&backup_dir.join("nexus-auto-backup.json"), json_str) {
             return json!({ "success": false, "error": e.to_string() });
         }
 
@@ -140,7 +140,7 @@ pub async fn export_backup_file(payload: Value) -> Value {
             Err(e) => return json!({ "success": false, "error": e.to_string() }),
         };
 
-        match fs::write(&dest, json_str) {
+        match write_atomic(&dest, json_str) {
             Ok(_) => json!({ "success": true, "path": dest.to_string_lossy() }),
             Err(e) => json!({ "success": false, "error": e.to_string() }),
         }

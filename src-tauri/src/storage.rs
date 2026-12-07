@@ -3,9 +3,11 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::io::Write;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
 use winreg::enums::*;
@@ -148,7 +150,7 @@ fn read_file_with_retry(path: &Path, retries: usize) -> std::io::Result<Vec<u8>>
             }
         }
     }
-    Err(last_err.unwrap_or_else(|| std::io::Error::new(std::io::ErrorKind::Other, "read failed")))
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("read failed")))
 }
 
 /// Copies a file or directory recursively, skipping LOCK/lockfile and tolerating transient locks.
@@ -208,13 +210,52 @@ pub fn read_platform_active_state() -> HashMap<String, String> {
     HashMap::new()
 }
 
+pub fn write_atomic(path: &Path, content: impl AsRef<[u8]>) -> std::io::Result<()> {
+    static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("file");
+    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp_name = format!(".{}.{}.{}.tmp", file_name, std::process::id(), seq);
+    let tmp_path = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.join(tmp_name),
+        _ => PathBuf::from(tmp_name),
+    };
+
+    {
+        let mut f = fs::File::create(&tmp_path)?;
+        f.write_all(content.as_ref())?;
+        f.sync_all()?;
+    }
+
+    let mut last_err = None;
+    for attempt in 0..4 {
+        match fs::rename(&tmp_path, path) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < 3 {
+                    thread::sleep(Duration::from_millis(40));
+                }
+            }
+        }
+    }
+    let _ = fs::remove_file(&tmp_path);
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("atomic rename failed")))
+}
+
 pub fn write_platform_active_state(state: &HashMap<String, String>) {
     let p = platform_active_state_path();
-    if let Some(parent) = p.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
     if let Ok(json_str) = serde_json::to_string_pretty(state) {
-        let _ = fs::write(p, json_str);
+        let _ = write_atomic(&p, json_str);
     }
 }
 
@@ -274,7 +315,7 @@ pub fn write_app_json(file_name: String, data: Value, use_encryption: bool) -> V
         json_str
     };
 
-    match fs::write(&path, content) {
+    match write_atomic(&path, content) {
         Ok(_) => json!({ "success": true }),
         Err(e) => json!({ "success": false, "error": e.to_string() }),
     }
@@ -383,5 +424,27 @@ mod tests {
         assert!(!is_safe_account_name("trailing."));
         assert!(!is_safe_account_name("trailing "));
         assert!(!is_safe_account_name(&"a".repeat(81)));
+    }
+
+    #[test]
+    fn writes_and_replaces_files_atomically() {
+        let dir = env::temp_dir().join(format!("nexus_atomic_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("state.json");
+
+        write_atomic(&file, r#"{"v":1}"#).expect("initial atomic write");
+        assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"v":1}"#);
+
+        write_atomic(&file, r#"{"v":2,"ok":true}"#).expect("overwrite atomic write");
+        assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"v":2,"ok":true}"#);
+
+        let leftover_tmps: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftover_tmps.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -28,16 +28,22 @@ jobs:
         shell: pwsh
         run: |
           node --check ui/app.js
+          Get-ChildItem ui/js/*.js | ForEach-Object { node --check $_.FullName }
           node scripts/check-dom-refs.js
           node scripts/check-i18n.js
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+
+      - name: Run cargo clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Run cargo test
         run: cargo test --manifest-path src-tauri/Cargo.toml
@@ -58,6 +64,8 @@ jobs:
 
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2

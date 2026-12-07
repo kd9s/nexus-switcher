@@ -773,15 +773,14 @@ fn launch_discord_variant(folder_name: &str, exe_name: &str) -> bool {
         app_dirs.reverse();
         for dir in app_dirs {
             let candidate = base_dir.join(&dir).join(exe_name);
-            if candidate.exists() {
-                if Command::new(&candidate)
+            if candidate.exists()
+                && Command::new(&candidate)
                     .arg("--disallow-popups")
                     .env("DISCORD_DISALLOW_POPUPS", "1")
                     .spawn()
                     .is_ok()
-                {
-                    return true;
-                }
+            {
+                return true;
             }
         }
     }
