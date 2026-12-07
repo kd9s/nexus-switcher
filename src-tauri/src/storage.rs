@@ -96,15 +96,12 @@ pub fn is_safe_account_name(name: &str) -> bool {
     }
     let upper = name.to_ascii_uppercase();
     let stem = upper.split('.').next().unwrap_or("");
-    if matches!(
+    !matches!(
         stem,
         "CON" | "PRN" | "AUX" | "NUL"
             | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9"
             | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9"
-    ) {
-        return false;
-    }
-    true
+    )
 }
 
 pub fn remove_path_safe(target: &Path) {
@@ -368,10 +365,7 @@ pub fn set_autostart(enable: bool) -> bool {
             return false;
         };
         let val = format!("\"{}\"", exe.to_string_lossy());
-        if run.set_value("NexusSwitcher", &val).is_err() {
-            return false;
-        }
-        true
+        run.set_value("NexusSwitcher", &val).is_ok()
     } else {
         let _ = run.delete_value("NexusSwitcher");
         false
