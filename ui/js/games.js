@@ -198,7 +198,7 @@ export async function loadInstalledGames() {
             ${bannerHtml}
             ${assignBtnHtml}
             <div class="card-body">
-                <h3 class="game-card-title" title="${safeGameName}">${safeGameName}</h3>
+                <h3 class="game-card-title" dir="auto" title="${safeGameName}">${safeGameName}</h3>
                 <p class="steam-id game-card-platform">${getPlatformName(game.platform)} ${accountBadgeHtml}</p>
                 ${playtimeHtml}
             </div>
@@ -412,9 +412,9 @@ export async function openGameInfoModal(gameId, gameName, platform = 'steam', ba
     overlay.id = 'gameInfoOverlay';
     overlay.className = 'modal-overlay active';
     overlay.innerHTML = `
-        <div class="modal game-info-modal">
+        <div class="modal game-info-modal" role="dialog" aria-modal="true">
             ${banner}
-            <h2 class="game-info-title">${escapeHtml(gameName)}</h2>
+            <h2 class="game-info-title" dir="auto">${escapeHtml(gameName)}</h2>
             <p class="game-info-sub">
                 ${getPlatformName(platform)}
                 ${linkedAccount ? `<span class="meta-dot">•</span> <i class="fa-solid fa-user"></i> ${escapeHtml(linkedAccount)}` : ''}
@@ -449,7 +449,7 @@ export async function openGameInfoModal(gameId, gameName, platform = 'steam', ba
             <div class="modal-actions modal-actions-wrap">
                 ${acfData?.installDir ? `<button class="btn" id="gameInfoOpenFolder"><i class="fa-solid fa-folder-open"></i> ${t('gameinfo.open_folder')}</button>` : ''}
                 ${platform === 'steam' ? `<button class="btn" id="gameInfoSteamPage"><i class="fa-brands fa-steam"></i> ${t('gameinfo.view_steam_page')}</button>` : ''}
-                <button class="btn btn-primary" id="gameInfoClose">${t('modal.close')}</button>
+                <button class="btn btn-primary" id="gameInfoClose">${t('modal.ok')}</button>
             </div>
         </div>`;
     document.body.appendChild(overlay);
@@ -480,11 +480,11 @@ function renderFreeGames(games) {
     }
 
     games.forEach((game) => {
-        let platIcon = 'fa-windows';
+        let platIcon = 'fa-brands fa-windows';
         const p = textValue(game.platforms).toLowerCase();
-        if (p.includes('steam')) platIcon = 'fa-steam';
-        else if (p.includes('epic')) platIcon = 'fa-e';
-        else if (p.includes('gog')) platIcon = 'fa-g';
+        if (p.includes('steam')) platIcon = 'fa-brands fa-steam';
+        else if (p.includes('epic')) platIcon = 'fa-solid fa-e';
+        else if (p.includes('gog')) platIcon = 'fa-solid fa-g';
 
         const title = escapeHtml(game.title);
         const platformLabel = escapeHtml(textValue(game.platforms).split(',')[0]);
@@ -494,9 +494,9 @@ function renderFreeGames(games) {
         card.innerHTML = `
             <img src="${thumb}" alt="${title}">
             <div class="info">
-                <div class="title" title="${title}">${title}</div>
+                <div class="title" dir="auto" title="${title}">${title}</div>
                 <div class="platform">
-                    <span><i class="fa-brands ${platIcon}"></i> ${platformLabel}</span>
+                    <span class="free-game-plat"><i class="${platIcon}"></i> <span dir="ltr">${platformLabel}</span></span>
                     <span class="badge">FREE</span>
                 </div>
             </div>`;

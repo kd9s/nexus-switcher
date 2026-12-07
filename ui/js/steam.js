@@ -49,7 +49,7 @@ export function filterAccounts() {
 
     const emptyEl = document.getElementById('accountsSearchEmpty');
     if (emptyEl) {
-        emptyEl.style.display = (query && totalVisible === 0) ? 'block' : 'none';
+        emptyEl.style.display = (query && totalVisible === 0) ? 'flex' : 'none';
     }
 }
 
@@ -355,8 +355,8 @@ function createAccountCard(steamId, user, { hasActiveSession, isCurrent, pickMod
             </button>
         </div>
         <div class="card-body">
-            <h3>${safePersona}</h3>
-            <p class="steam-id">${safeAccount}</p>
+            <h3 dir="auto">${safePersona}</h3>
+            <p class="steam-id" dir="ltr">${safeAccount}</p>
             <div class="card-stats">
                 <span class="stat-pill"><i class="fa-solid fa-gamepad"></i> ${stats.gameCount} ${t('account.games_owned')}</span>
                 ${walletHtml}
@@ -407,7 +407,9 @@ export async function renderAccountsGrid(users) {
                 </div>`;
             document.getElementById('openSteamLoginBtn')?.addEventListener('click', () => tauriInvoke('launch_platform', { platform: 'steam' }));
         }
-        if (headerDesc) headerDesc.textContent = t('steam.no_session_desc');
+        if (headerDesc && document.getElementById('view-accounts')?.classList.contains('active')) {
+            headerDesc.textContent = t('steam.no_session_desc');
+        }
         return;
     }
 
@@ -416,7 +418,7 @@ export async function renderAccountsGrid(users) {
     const hasActiveSession = session.active && session.accountName;
 
     renderSessionHero(heroEl, session, users, hasActiveSession, steamIds.length);
-    if (headerDesc) {
+    if (headerDesc && document.getElementById('view-accounts')?.classList.contains('active')) {
         headerDesc.textContent = hasActiveSession ? t('steam.session_active_desc') : t('steam.no_session_desc');
     }
 
@@ -479,7 +481,7 @@ export async function renderAccountsGrid(users) {
                     <i class="fa-solid fa-trash"></i> ${t('account.delete')}
                 </button>`;
             document.body.appendChild(popup);
-            clampPopupToViewport(popup, btnRect, { preferAbove: true });
+            clampPopupToViewport(popup, btnRect, { preferAbove: false });
 
             popup.querySelector('.copy-id-btn')?.addEventListener('click', () => {
                 navigator.clipboard.writeText(steamId);
@@ -639,7 +641,7 @@ export function openNotesModal(steamId, personaName) {
     overlay.id = 'notesModalOverlay';
     overlay.className = 'modal-overlay active';
     overlay.innerHTML = `
-        <div class="modal modal-md">
+        <div class="modal modal-md" role="dialog" aria-modal="true">
             <h2 class="modal-heading-icon">
                 <i class="fa-solid fa-note-sticky text-primary"></i>
                 ${t('account.notes')} - ${escapeHtml(personaName)}

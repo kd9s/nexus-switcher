@@ -50,7 +50,7 @@
                     <span id="steamStatusText" data-i18n="steam.checking_status">جاري التحقق من ستيم...</span>
                 </div>
                 <div class="sidebar-version">
-                    <span id="appVersionDisplay">v2.2.1</span>
+                    <span id="appVersionDisplay">v2.2.2</span>
                 </div>
             </div>
         </aside>
@@ -312,7 +312,7 @@
                                     <h3 class="card-title"><i class="fa-solid fa-microchip card-icon text-primary"></i><span data-i18n="performance.cpu">المعالج</span></h3>
                                     <p id="perfCpuModel" class="card-subtext"></p>
                                 </div>
-                                <span id="perfCpuText" class="metric-value-lg">0%</span>
+                                <span id="perfCpuText" class="metric-value-lg" dir="ltr">0%</span>
                             </div>
                             <div class="progress-track">
                                 <div id="perfCpuBar" class="progress-fill"></div>
@@ -323,7 +323,7 @@
                         <div class="account-card booster-card card-block">
                             <div class="card-row-between mb-xs">
                                 <h3 class="card-title"><i class="fa-solid fa-memory card-icon text-primary"></i><span data-i18n="performance.ram">الذاكرة</span></h3>
-                                <span id="perfRamText" class="metric-value-md">0 / 0 GB</span>
+                                <span id="perfRamText" class="metric-value-md" dir="ltr">0 / 0 GB</span>
                             </div>
                             <div class="progress-track mb-md">
                                 <div id="perfRamBar" class="progress-fill"></div>
@@ -370,11 +370,11 @@
                             <div class="card-row-between mb-xs">
                                 <div>
                                     <h3 class="card-title"><i class="fa-solid fa-display card-icon text-primary"></i><span data-i18n="performance.gpu">كرت الشاشة</span></h3>
-                                    <p id="perfGpuName" class="card-subtext"></p>
+                                    <p id="perfGpuName" class="card-subtext" dir="ltr"></p>
                                 </div>
                                 <div class="metric-end">
-                                    <span id="perfGpuText" class="metric-value-lg d-block">0%</span>
-                                    <span id="perfGpuTemp" class="card-subtext"></span>
+                                    <span id="perfGpuText" class="metric-value-lg d-block" dir="ltr">0%</span>
+                                    <span id="perfGpuTemp" class="card-subtext" dir="ltr"></span>
                                 </div>
                             </div>
                             <div class="progress-track mb-md">
@@ -392,7 +392,7 @@
                                     </div>
                                     <div class="vram-pill">
                                         <span class="vram-pill-label">VRAM</span>
-                                        <span id="vramUsageText" class="vram-pill-value">-</span>
+                                        <span id="vramUsageText" class="vram-pill-value" dir="ltr">-</span>
                                     </div>
                                 </div>
 
@@ -477,7 +477,7 @@
                         <div class="account-card card-block">
                             <h3 class="card-title mb-xs"><i class="fa-solid fa-circle-info card-icon text-primary"></i><span data-i18n="performance.system_info">معلومات النظام</span></h3>
                             <div class="muted-sm">
-                                <div><span data-i18n="performance.uptime">وقت التشغيل</span>: <strong id="perfUptime" class="text-main">-</strong></div>
+                                <div><span data-i18n="performance.uptime">وقت التشغيل</span>: <strong id="perfUptime" class="text-main" dir="ltr">-</strong></div>
                             </div>
                         </div>
 
@@ -567,7 +567,7 @@
                         </div>
 
                         <!-- Theme color -->
-                        <div class="setting-row setting-row-col">
+                        <div class="setting-row setting-row-wrap">
                             <div class="setting-info">
                                 <h4 data-i18n="settings.theme_color">لون الواجهة</h4>
                                 <p data-i18n="settings.theme_desc">اختر لون الإضاءة المفضل</p>
@@ -639,7 +639,7 @@
                                 <h4 data-i18n="settings.about">حول البرنامج</h4>
                                 <p data-i18n="settings.about_desc">أداة متقدمة لإدارة حسابات الألعاب ومكتبة المنصات</p>
                             </div>
-                            <span class="muted-sm" id="appVersionDisplay2">v2.2.1</span>
+                            <span class="muted-sm" id="appVersionDisplay2">v2.2.2</span>
                         </div>
                     </div>
                 </div>
@@ -649,7 +649,7 @@
 
     <!-- Multi-Platform Add Account Modal -->
     <div class="modal-overlay" id="addAccountModal">
-        <div class="modal add-account-modal" id="addAccountModalPanel">
+        <div class="modal add-account-modal" id="addAccountModalPanel" role="dialog" aria-modal="true">
             <h2 data-i18n="header.add_account">إضافة حساب جديد</h2>
 
             <p class="add-modal-step-hint" id="addModalStepHint" data-i18n="modal.pick_platform_first">① اضغط منصة Epic (أو غيرها) ② اكتب الاسم ③ احفظ الجلسة</p>

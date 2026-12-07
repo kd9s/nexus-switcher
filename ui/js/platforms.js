@@ -15,7 +15,7 @@ import { filterAccounts } from './steam.js';
 import { askConfirm, askText, clampPopupToViewport, showToast } from './ui.js';
 
 export const PLATFORM_META = {
-    epic: { name: 'Epic Games', icon: 'fa-solid fa-e', color: '#313131' },
+    epic: { name: 'Epic Games', icon: 'fa-solid fa-e', color: '#313131', iconColor: '#e5e5ea' },
     riot: { name: 'Riot Games', icon: 'fa-solid fa-r', color: '#eb0029' },
     ea: { name: 'EA App', icon: 'fa-solid fa-gamepad', color: '#ff4747' },
     ubisoft: { name: 'Ubisoft Connect', icon: 'fa-solid fa-u', color: '#0070ff' },
@@ -80,8 +80,8 @@ function createPlatformAccountCard(platform, accName, meta, hasActiveSession, is
             ${isCurrent ? `<div class="account-status">${t('account.logged_in')}</div>` : ''}
         </div>
         <div class="card-body">
-            <h3>${safeName}</h3>
-            <p class="steam-id">${meta.name}</p>
+            <h3 dir="auto">${safeName}</h3>
+            <p class="steam-id" dir="ltr">${meta.name}</p>
             ${loginHint}
         </div>
         <div class="card-actions">
@@ -122,10 +122,11 @@ function renderPlatformHero(heroEl, platform, meta, sessionInfo, activeAccount) 
             </div>`;
     } else {
         const statusLabel = sessionInfo.running ? t('platform.launcher_running') : t('platform.launcher_stopped');
+        const accentColor = meta.iconColor || meta.color;
         hero.innerHTML = `
             <div class="session-hero-bg"></div>
             <div class="session-hero-content">
-                <div class="session-hero-icon-wrap" style="border-color: ${meta.color}55; color: ${meta.color};">
+                <div class="session-hero-icon-wrap" style="color: ${accentColor};">
                     <i class="${meta.icon}"></i>
                 </div>
                 <div class="session-hero-info">
@@ -203,7 +204,7 @@ function bindPlatformAccountActions(sectionEl) {
                     <i class="fa-solid fa-trash"></i> ${t('account.delete')}
                 </button>`;
             document.body.appendChild(popup);
-            clampPopupToViewport(popup, btnRect, { preferAbove: true });
+            clampPopupToViewport(popup, btnRect, { preferAbove: false });
 
             popup.querySelector('.rename-platform-btn')?.addEventListener('click', async () => {
                 const newName = ((await askText(t('account.rename_prompt'), accName)) || '').trim();
@@ -276,9 +277,11 @@ export async function renderPlatformAccountsSections() {
             const section = document.createElement('section');
             section.className = 'accounts-platform-block platform-section';
             section.dataset.platform = platform;
+            const titleIconColor = meta.iconColor || meta.color;
+            const isListView = localStorage.getItem('nexus_view_mode') === 'list';
             section.innerHTML = `
                 <div class="accounts-platform-title">
-                    <i class="${meta.icon}" style="color: ${meta.color};"></i>
+                    <i class="${meta.icon}" style="color: ${titleIconColor};"></i>
                     <span>${meta.name}</span>
                     <button type="button" class="btn platform-save-session-btn" data-platform="${platform}">
                         <i class="fa-solid fa-floppy-disk"></i> ${t('platform.save_session_btn')}
@@ -286,7 +289,7 @@ export async function renderPlatformAccountsSections() {
                 </div>
                 <div class="platform-hero-slot"></div>
                 <div class="accounts-section-label platform-section-label"></div>
-                <div class="accounts-grid platform-accounts-grid"></div>`;
+                <div class="accounts-grid platform-accounts-grid${isListView ? ' list-view' : ''}"></div>`;
 
             const heroSlot = section.querySelector('.platform-hero-slot');
             const labelEl = section.querySelector('.platform-section-label');

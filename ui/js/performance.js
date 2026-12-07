@@ -105,7 +105,7 @@ export function renderBoosterProcessList() {
         item.innerHTML = `
             <i class="${icon} booster-proc-icon"></i>
             <span class="booster-proc-label">${escapeHtml(proc.label)}</span>
-            <i class="fa-solid ${proc.enabled ? 'fa-toggle-on' : 'fa-toggle-off'} booster-proc-toggle"></i>
+            <span class="booster-mini-switch" aria-hidden="true"></span>
         `;
         item.addEventListener('click', () => {
             state.boosterProcesses[index].enabled = !state.boosterProcesses[index].enabled;
@@ -186,7 +186,9 @@ async function updatePerformanceUIInner() {
         cpuText.innerText = `${stats.cpu.usage}%`;
         cpuBar.style.background = stats.cpu.usage > 80 ? 'var(--danger)' : stats.cpu.usage > 60 ? 'var(--warning)' : 'var(--primary)';
     }
-    if (cpuModel) cpuModel.innerText = `${stats.cpu.model} • ${stats.cpu.cores} ${t('performance.cores')}`;
+    if (cpuModel) {
+        cpuModel.innerHTML = `<bdi dir="ltr">${escapeHtml(stats.cpu.model)}</bdi> • ${stats.cpu.cores} ${escapeHtml(t('performance.cores'))}`;
+    }
 
     const ramBar = document.getElementById('perfRamBar');
     const ramText = document.getElementById('perfRamText');
@@ -315,8 +317,8 @@ export async function loadStorageOverviewWidget() {
         if (!res || !res.success) return;
 
         if (summaryEl) {
-            summaryEl.innerText = res.totalGamesCount > 0
-                ? `${t('storage.games_total')}: ${res.totalGamesGB} GB (${res.totalGamesCount})`
+            summaryEl.innerHTML = res.totalGamesCount > 0
+                ? `${escapeHtml(t('storage.games_total'))}: <bdi dir="ltr">${escapeHtml(res.totalGamesGB)} GB</bdi> (${res.totalGamesCount})`
                 : '';
         }
 
@@ -333,13 +335,13 @@ export async function loadStorageOverviewWidget() {
                     return `
                         <div class="storage-disk-item">
                             <div class="storage-disk-top">
-                                <span class="storage-disk-label">${label}${vol}</span>
-                                <span class="storage-disk-sub">${pct}%</span>
+                                <span class="storage-disk-label"><bdi dir="ltr">${label}</bdi>${vol}</span>
+                                <span class="storage-disk-sub" dir="ltr">${pct}%</span>
                             </div>
                             <div class="storage-bar-track">
                                 <div class="storage-bar-fill ${barClass}" style="width: ${Math.min(100, Math.max(2, pct))}%;"></div>
                             </div>
-                            <div class="storage-disk-sub">${escapeHtml(d.availableGB)} GB ${escapeHtml(t('storage.free_of'))} ${escapeHtml(d.totalGB)} GB</div>
+                            <div class="storage-disk-sub"><bdi dir="ltr">${escapeHtml(d.availableGB)} GB</bdi> ${escapeHtml(t('storage.free_of'))} <bdi dir="ltr">${escapeHtml(d.totalGB)} GB</bdi></div>
                         </div>`;
                 }).join('');
             }
@@ -358,8 +360,8 @@ export async function loadStorageOverviewWidget() {
                         <div class="storage-game-row">
                             <div class="storage-game-info">
                                 <div class="storage-game-top">
-                                    <span class="storage-game-name">${escapeHtml(g.name)}<span class="storage-game-meta">${platLabel}${drivePart}</span></span>
-                                    <span class="storage-game-size">${escapeHtml(g.sizeGB)} GB</span>
+                                    <span class="storage-game-name"><bdi class="storage-game-title-text" dir="auto">${escapeHtml(g.name)}</bdi><span class="storage-game-meta" dir="ltr">${platLabel}${drivePart}</span></span>
+                                    <span class="storage-game-size" dir="ltr">${escapeHtml(g.sizeGB)} GB</span>
                                 </div>
                                 <div class="storage-bar-track storage-bar-track--thin">
                                     <div class="storage-bar-fill" style="width: ${pct}%;"></div>
@@ -516,10 +518,10 @@ export async function renderServerStatusWidget() {
     for (const name in result.services) {
         const svc = result.services[name];
         const cls = getStatusClass(svc.status);
-        const latencyText = svc.latency ? ` <span class="server-latency">${svc.latency}ms</span>` : '';
+        const latencyText = svc.latency ? ` <span class="server-latency" dir="ltr">${svc.latency}ms</span>` : '';
         html += `
             <div class="server-row">
-                <span class="server-name">${escapeHtml(name)}</span>
+                <span class="server-name" dir="ltr">${escapeHtml(name)}</span>
                 <span class="server-status-badge ${cls}">
                     <span class="pulse"></span>
                     ${t(`servers.${cls}`)}${latencyText}

@@ -60,7 +60,7 @@ export function askConfirm(message, { title = '', confirmText = '', danger = fal
         const iconClass = danger ? 'fa-triangle-exclamation' : 'fa-circle-question';
         const btnClass = danger ? 'btn btn-danger' : 'btn btn-primary';
         overlay.innerHTML = `
-            <div class="modal modal-sm">
+            <div class="modal modal-sm" role="dialog" aria-modal="true">
                 <div class="confirm-modal-header">
                     <div class="confirm-modal-icon${danger ? ' confirm-modal-icon--danger' : ''}">
                         <i class="fa-solid ${iconClass}"></i>
@@ -101,7 +101,7 @@ export function askText(message, defaultValue = '') {
         overlay.className = 'modal-overlay active';
         overlay.style.zIndex = '100001';
         overlay.innerHTML = `
-            <div class="modal modal-xs">
+            <div class="modal modal-xs" role="dialog" aria-modal="true">
                 <h2>${escapeHtml(message)}</h2>
                 <div class="form-group">
                     <input type="text" id="askTextInput" autocomplete="off" spellcheck="false" value="${escapeHtml(defaultValue)}">

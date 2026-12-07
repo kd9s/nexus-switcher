@@ -57,9 +57,19 @@ function initNavigation() {
                 const titleEl = document.querySelector('.header-text h1');
                 const descEl = document.querySelector('.header-text p');
                 if (titleEl && descEl) {
+                    titleEl.setAttribute('data-i18n', `header.${target}_title`);
+                    descEl.setAttribute('data-i18n', `header.${target}_desc`);
                     titleEl.innerText = t(`header.${target}_title`);
                     descEl.innerText = t(`header.${target}_desc`);
                 }
+
+                const viewToggle = document.querySelector('.header-actions .view-toggle');
+                if (viewToggle) {
+                    viewToggle.style.display = (target === 'accounts' || target === 'games') ? '' : 'none';
+                }
+
+                document.querySelector('.main-content')?.scrollTo({ top: 0, behavior: 'instant' });
+                item.blur();
 
                 if (target === 'games') {
                     const grid = document.getElementById('installedGamesGrid');
@@ -125,6 +135,9 @@ function initThemeAndViewMode() {
         });
         gridsToToggle.forEach((gridId) => {
             document.getElementById(gridId)?.classList.toggle('list-view', view === 'list');
+        });
+        document.querySelectorAll('.platform-accounts-grid').forEach((grid) => {
+            grid.classList.toggle('list-view', view === 'list');
         });
     };
     hooks.applyViewMode = applyViewMode;
